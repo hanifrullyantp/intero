@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Cloud, FolderOpen, HardDrive, Trash2 } from 'lucide-react';
-import { getActiveProject, getSession, setActiveProject } from '../../lib/account';
+import { cloudIdForLocal, getActiveProject, getSession, setActiveProject } from '../../lib/account';
 import { deleteCloudProject, fetchCloudProject, listCloudProjects, type CloudProjectMeta } from '../../lib/cloud-projects';
 import { deleteLocalProject, listLocalProjects, saveLocalProject, type LocalProjectRecord } from '../../lib/persistence';
 import { timeAgo } from '../../lib/utils';
@@ -33,7 +33,7 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
     } catch (e) { toast((e as Error).message, 'error'); }
   };
   const loadLocal = (row: LocalProjectRecord) => {
-    applyOpenedProject(row.data, { cloudId: null, localId: row.id });
+    applyOpenedProject(row.data, { cloudId: cloudIdForLocal(row.id), localId: row.id });
     toast(`"${row.data.projectName}" dibuka dari perangkat ini`, 'success');
     onClose();
   };

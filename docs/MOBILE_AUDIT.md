@@ -173,4 +173,53 @@ Kontras: `--text-tertiary` adalah `#9CA3AF` di atas putih (`--bg-panel` / `--bg-
 
 ## Yang tidak diubah
 
-Tidak ada file komponen, CSS, atau store yang diubah pada tahap ini.
+Tidak ada file komponen, CSS, atau store yang diubah pada tahap 30 Oktober.
+
+## Audit lanjutan — 7 November 2026
+
+Baca kode di `3d-intero-app/` setelah sub-tahap 3a–3d. Tidak ada screenshot perangkat dan tidak ada angka waktu muat atau FPS. Bagian Kinerja di atas tetap **Tidak diukur.**
+
+Ada dua jalur. Flag `mobile_ux_v2` default mati (`src/lib/mobile-ux-flag.ts`). Lebar di bawah 768 px memakai `MobileTopbar` + `MobileChrome`. Flag `'1'` memakai `MobileV2TopBar`, `MobileV2CanvasHud`, `MobileV2Bottom`, dan drawer `legacyActions={false}` (`Editor.tsx`).
+
+### Layar putih setelah Mulai Berkreasi
+
+`Drawers` di `MobileUI.tsx` menulis judul `APP_NAME`. Sebelum impor `APP_NAME` dari `src/lib/constants.ts` ada, masuk ke editor di ponsel melempar `ReferenceError` dan React mengosongkan `#root` (latar `--bg-main` putih). Desktop tidak memasang `MobileChrome`, jadi editor desktop tetap tampil. Impor itu sekarang ada di `MobileUI.tsx`. Pemeriksaan `tsc` pada file mobile setelah impor tidak lagi menyebut `APP_NAME`.
+
+### Status temuan lama
+
+| ID | UI default (flag mati) | UI v2 (flag nyala) |
+| --- | --- | --- |
+| M-01 | Masih. Nav bawah Parts / Tools / pintu / Layers / Props. AI hanya lewat chat `AiAssistant`, toolbar atas `headless`. Jika `simple_shell_v1` hidup dan mode Simple, nav berganti Undo, Redo, AI, Produksi, Advanced. | Tertutup untuk desain. Pintu ada di dock Lainnya. Bar AI selalu di dock bawah. |
+| M-02 | Masih. Sheet 30/60/95, overlay `blur(2px)`, kanvas tidak menyusut. | Tertutup di kode. Sheet Komponen/Lapisan peek 25% / half 50% / full 90%, tanpa overlay blur. `frameToCanvas()` dipanggil saat snap berubah. Tinggi kanvas minimal 50% lewat CSS `.mv2-stage`, kecuali snap full. Belum dicek di layar 360/390. |
+| M-03 | Masih. FAB, drawer kanan, dan `ViewControls` sama-sama tampil. | FAB, nav lama, dan `ViewControls` tidak dipasang. Preset dan fokus ada di `MobileV2CanvasHud`. |
+| M-04 | Masih. `.m-bnav` z-index 400 di atas `.m-sheet` 395, tombol pintu `margin-top: -26px`. | Nav lama tidak dipasang. |
+| M-05 | Masih. Dua drawer. | Satu drawer kiri (`MobileMenu.tsx`). Drawer kanan tidak dipasang saat `legacyActions` false. |
+| M-06 | Masih. Undo/Redo ada di drawer, bukan bar atas. | Bar atas punya Undo dan Redo. Drawer dikelompokkan Proyek, Ekspor, Alat lanjutan, Bantuan. |
+| M-07 | Masih. Wizard dobel, Layers dobel, dua ekspor OBJ. | Drawer: satu "Baru", satu wizard di Alat lanjutan, lapisan hanya di dock, satu label OBJ. |
+| M-08 | Masih. Label nav Inggris. | Dock, menu, dan preset berbahasa Indonesia. Label mode di bar atas memakai "Ringkas / Lengkap", spesifikasi menulis "Sederhana / Lengkap". |
+| M-09 | Sebagian. Kartu pustaka memakai `fmtDimsCm` bila `dimUnit` bukan `mm` (default `cm`). Field tinggi di drawer kanan masih `DragNumber` pada `globalCabinetHeight` (mm internal, tampilan cm lewat skala `DragNumber`). | Kartu pustaka sama. Panel Global menampilkan cm lalu menyimpan `cm * 10`. Panel Ukuran membaca `dims` dokumen (cm) dan menulis `update_item`. |
+| M-10 | Sebagian. Kelas `.input-icon` memberi `padding-left: 34px`. Placeholder sheet "Cari lapisan"; di luar sheet masih "Filter layer…". | Sheet lapisan memakai ikon kotak seragam 22 px dan placeholder Indonesia. |
+| M-11 | Masih. Tile alat Inggris, tombol mati tanpa syarat. | Dock Lainnya menulis syarat ("Pilih objek dulu", "Belum ada salinan", "Pilih dua objek"). |
+| M-12 | Masih. `.m-tab` tidak punya `:focus-visible`. | `.mv2 button:focus { outline: none }` dan ring hanya pada `:focus-visible`. |
+| M-13 | Masih. Angka sentuh di tabel atas tidak berubah. Safe-area hanya `.m-bnav`. Tidak ada `visualViewport` di jalur ini. | Target dock, hit, dan stepper di CSS minimal 44 px, label dock 12 px. `useKeyboardOffset` menggeser `.mv2-bottom`. Topbar memakai `safe-area-inset-top`, dock `safe-area-inset-bottom`. `--text-tertiary` `#9CA3AF` masih dipakai di tempat lain; hint v2 memakai `--text-secondary`. Ukuran nyata di perangkat tidak diukur. |
+| M-14 | Masih. `showPeople` default `true`. Gestur tiga jari tetap di `MobileChrome`. | Saat v2, `showPeople` di-set `false` sekali bila `intero_mobile_people_set` belum `'1'` (nilai desktop di storage tidak diubah). Petunjuk gestur sekali (`intero_mobile_gesture_hint`). Preset di tepi kanvas. |
+| M-15 | Masih, kecuali flag `simple_shell_v1` hidup. | Segmented Desain \| Produksi dan sakelar Ringkas/Lengkap ada di bar atas. Dock Simple: tanpa pilihan hanya Komponen; dengan pilihan Ukuran, Material, Hapus. |
+| M-16 | Masih. `MobileChrome` tidak menggambar nav saat produksi. | Dock v2 juga tidak dipasang saat `appMode === 'production'` (`MobileV2Bottom` hanya di mode desain). `ProductionMode` menutup kolom kanvas (`absolute inset-0`). Tab selain Rangka memakai latar `--bg-main`. |
+| M-17 | Masih untuk sheet lama. | Ukuran, Material, Geser, Putar, Duplikat, dan Hapus lewat `commitDockCommand` / `previewDockCommand`. Tinggi global memakai `setGlobalHeight`, bukan Command `set_global`. |
+| M-18 | Tes `tests/mobile-ux.test.ts` hanya tiga kasus isi dock (awal, terpilih, ukuran). Tidak membuka lebar 360 atau 390. | Sama. Penerimaan visual di spesifikasi belum dijalankan. |
+
+### Selisih terhadap `docs/MOBILE_SPEC.md`
+
+Yang sudah ada di kode v2: bar atas, kontrol kanvas, chip pilihan, bar AI, dock tiga keadaan, sheet tiga snap, drawer tunggal, Batal/Terapkan untuk alat objek, gestur petunjuk, orang default mati di v2, keyboard mengangkat dock.
+
+Yang masih terbuka:
+
+1. **Ekspor dobel.** Bar atas punya menu Gambar dan OBJ. Drawer juga punya Gambar, OBJ, HPP, tautan, dan QR. Spesifikasi menaruh ekspor hanya di drawer.
+2. **Bar AI belum mengubah proyek.** Kirim menampilkan toast "Perintah belum dijalankan. Pratinjau AI menyusul." Tidak ada Terapkan/Batal pada hasil perintah.
+3. **Produksi.** Segmented ada. Dock produksi tidak ada, sesuai catatan "di luar cakupan" di spesifikasi, dan M-16 tetap terbuka.
+4. **Tinggi global** tidak lewat `set_global`.
+5. **Penerimaan 360 dan 390** (tumpang-tindih, kanvas minimal 50%, undo setelah Terapkan) belum dilihat di browser.
+
+### Yang tidak diubah pada audit ini
+
+Tidak ada file komponen, CSS, atau store yang diubah. Hanya laporan ini dan catatan di `docs/PROGRESS.md`.

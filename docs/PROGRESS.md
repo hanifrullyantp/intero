@@ -13,11 +13,15 @@ Status: `belum` | `sedang` | `selesai` | `menunggu persetujuan` | `dilewati`.
 | 6 | Audit UI/UX & matematika (hanya laporan) | selesai |
 | 7 | Mode Simple vs Advanced [GERBANG] | selesai |
 | 8 | Mode Produksi [GERBANG] | selesai |
-| 9 | Super Admin | belum |
-| 10 | Rencana render realistis AI | belum |
+| 9 | Super Admin | selesai |
+| 10 | Rencana render realistis AI | selesai |
 | 11 | Mobile UX redesign | selesai |
 
-Catatan langkah 11: Tahap 1–2 di dokumen. Kode 3a–3d ada di belakang flag `mobile_ux_v2` (default mati). Nyalakan dengan `localStorage.setItem('mobile_ux_v2','1')` lalu muat ulang, atau menu mobile "Coba tampilan mobile baru".
+Catatan langkah 10: rencana di `docs/RENDER_PLAN.md`, termasuk tabel biaya dengan asumsi kurs dan harga paket. Tombol Render AI memakai provider mock: status antre lalu selesai, gambar dummy, slider sebelum/sesudah, kredit, dan watermark paket gratis. Endpoint kosong di Super Admin tetap mock; endpoint terisi memilih adapter HTTP. Pass depth, normal, dan segmentasi masih menyalin gambar shaded. 4 tes `tests/render-ai.test.ts` lulus. Di browser, render selesai, kredit 12 menjadi 11, dan kedua gambar tampil.
+
+Catatan langkah 9: Super Admin editor ada di `/admin` pada aplikasi 3D (`3d.intero.id/admin`). CMS pemasaran di situs utama tidak diubah. Hanya role `superadmin` yang lolos `GET/PUT /api/3d/admin`; user, admin, dan support ditolak. Login memakai kata sandi `SUPERADMIN_PASSWORD` plus kode 2FA bila `SUPERADMIN_OTP_SECRET` diisi. Model T1–T3, suhu, batas token, dan kill switch dibaca gateway pada permintaan berikutnya tanpa deploy. Kunci API disimpan terenkripsi dan jawaban API hanya menampilkan `****` plus 4 karakter terakhir. Setiap ubahan masuk audit. Tes `tests/superadmin.test.ts` lulus. Halaman login terlihat di browser. Proses Express penuh masih tidak bisa menyala di mesin ini karena `better-sqlite3` tidak punya biner Node 24, jadi simpan ke SQLite belum dijalankan di sini. Statistik kunjungan, tabel pengguna, dan impersonate belum dibuat.
+
+Catatan langkah 11: Tahap 1–2 di dokumen. Kode 3a–3d ada di belakang flag `mobile_ux_v2` (default mati). Nyalakan dengan `localStorage.setItem('mobile_ux_v2','1')` lalu muat ulang, atau menu mobile "Coba tampilan mobile baru". Audit lanjutan 7 November 2026 ada di `docs/MOBILE_AUDIT.md`: jalur default masih membawa M-01 sampai M-16; v2 menutup sebagian besar temuan desain, tetapi ekspor dobel, bar AI belum menerapkan perintah, dock produksi belum ada, dan lebar 360/390 belum dilihat di browser.
 
 Catatan langkah 1: aplikasi yang cocok dengan screenshot adalah `3d-intero-app/` (deploy default `3d.intero.id`). Ada pohon kedua `3D Intero/` yang tidak ikut `npm run build`. Detail di `docs/CODEMAP.md`.
 

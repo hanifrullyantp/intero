@@ -30,7 +30,7 @@ export function ArDialog() {
     if (!s.showAr || !caps.checked || caps.ar) { setLink(''); return; }
     let cancel = false;
     createProjectShare(useStore.getState().toProjectData(), 'view')
-      .then((url) => { if (!cancel) setLink(url); })
+      .then((created) => { if (!cancel) setLink(created.url); })
       .catch(() => { if (!cancel) setLink(''); });
     return () => { cancel = true; };
   }, [s.showAr, caps.ar, caps.checked]);

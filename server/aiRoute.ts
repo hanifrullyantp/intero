@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { handleAiBody, modelsFromEnv } from "../3d-intero-app/src/ai/gateway.ts";
 import { db } from "./db.ts";
+import { gatewayOverrides } from "./superadminRoute.ts";
 
 function clientIp(req: { ip?: string; headers: Record<string, unknown> }): string {
   const forwarded = req.headers["x-forwarded-for"];
@@ -10,9 +11,13 @@ function clientIp(req: { ip?: string; headers: Record<string, unknown> }): strin
 
 export function registerAiRoute(app: Express) {
   app.post("/api/3d/ai", async (req, res) => {
+    const over = gatewayOverrides();
     const result = await handleAiBody(req.body, {
-      apiKey: process.env.OPENROUTER_API_KEY || null,
-      models: modelsFromEnv(process.env),
+      apiKey: over.apiKey,
+      models: over.models.T1 ? over.models : modelsFromEnv(process.env),
+      killed: over.killed,
+      temperature: over.temperature,
+      maxTokens: over.maxTokens,
       ip: clientIp(req),
     });
     if (result.log) {

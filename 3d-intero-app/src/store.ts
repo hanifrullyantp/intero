@@ -49,6 +49,7 @@ interface UIState {
   spotlight: { target: string; title: string; hint: string } | null;
   showSearch: boolean;
   showAiChat: boolean;
+  showRenderAi: boolean;
   uiMode: UiMode; theme: Theme;
   showGrid: boolean; showShadows: boolean; showLayers: boolean; showLibrary: boolean; showProps: boolean;
   showWizard: boolean; showBuilder: boolean; showShortcuts: boolean; showAbout: boolean; showPrefs: boolean;
@@ -177,7 +178,7 @@ const initialUI: UIState = {
   arPins: { a: null, b: null }, pickingPin: null,
   showAr: false, showPhoto: false, showPriceList: false, xrMode: 'none', pinTools: false, showArFallback: false, showCameraAr: false,
   frameLabelMode: 'block', frameLabelScale: 1, frameHideBlocks: [], frameHideDoors: false,
-  spotlight: null, showSearch: false, showAiChat: false,
+  spotlight: null, showSearch: false, showAiChat: false, showRenderAi: false,
   uiMode: storage.get<UiMode>('intero_uiMode', isMobileViewport() ? 'simple' : 'advanced'),
   theme: storage.get<Theme>('intero_theme', 'light'),
   showGrid: true, showShadows: true, showLayers: !isMobileViewport(), showLibrary: false, showProps: !isMobileViewport(),

@@ -8,8 +8,10 @@ import { ArFallbackModal, CameraArView } from './components/xr/ArFallback';
 import { TooltipHost, ToastHost, toast } from './components/ui';
 import { SpotlightHost } from './components/Spotlight';
 import { useStore } from './store';
-import { fetchProjectShare, forgetShareUrl, projectFromLegacyHash, shareIdFromPath } from './lib/share-link';
+import { applyEstimatorWizard } from './engine/commit-layout';
+import { fetchProjectShare, forgetShareUrl, projectFromLegacyHash, setOpenShare, shareIdFromPath, wizardFromLegacyHash } from './lib/share-link';
 import { clearActiveProject } from './lib/account';
+import { SuperAdmin } from './components/SuperAdmin';
 
 // 3D Intero — entry: landing ↔ editor, auth, share link
 export default function App() {
@@ -30,27 +32,37 @@ export default function App() {
     const apply = (mode: 'view' | 'edit', projectName: string) => {
       if (cancel) return;
       setView(mode === 'view' ? 'viewer' : 'editor');
-      toast(mode === 'view' ? `Membuka "${projectName}" dalam mode lihat saja` : `Membuka "${projectName}" (bisa edit, tersimpan lokal)`, 'success');
+      toast(mode === 'view' ? `Membuka "${projectName}" dalam mode lihat saja` : `Membuka "${projectName}". Perubahan tersimpan ke cloud.`, 'success');
     };
     (async () => {
       if (window.location.hash === '#viewer') { useStore.getState().ui({ shareMode: 'view' }); setView('viewer'); return; }
       const id = shareIdFromPath(window.location.pathname);
       if (id) {
         try {
-          const { mode, project } = await fetchProjectShare(id);
+          const opened = await fetchProjectShare(id);
           clearActiveProject();
+          setOpenShare({ id, docId: opened.docId, cloudId: opened.cloudId, mode: opened.mode });
           const st = useStore.getState();
-          st.loadProject(project);
-          st.ui({ shareMode: mode, resetViewRequest: st.resetViewRequest + 1 });
-          apply(mode, project.projectName);
+          st.loadProject(opened.project);
+          st.ui({ shareMode: opened.mode, resetViewRequest: st.resetViewRequest + 1 });
+          apply(opened.mode, opened.project.projectName);
         } catch (e) { fail((e as Error).message || 'Tautan berbagi tidak dapat dibuka'); }
         return;
       }
       if (!window.location.hash.startsWith('#s=')) return;
       try {
+        const wizard = wizardFromLegacyHash(window.location.hash);
+        if (wizard) {
+          clearActiveProject();
+          setOpenShare(null);
+          applyEstimatorWizard(wizard);
+          apply('edit', wizard.projectName);
+          return;
+        }
         const legacy = projectFromLegacyHash(window.location.hash);
         if (!legacy) return;
         clearActiveProject();
+        setOpenShare(null);
         const st = useStore.getState();
         st.loadProject(legacy.project);
         st.ui({ shareMode: legacy.mode, resetViewRequest: st.resetViewRequest + 1 });
@@ -78,6 +90,8 @@ export default function App() {
     }
     setView('landing');
   };
+
+  if (window.location.pathname.replace(/\/+$/, '').endsWith('/admin')) return <SuperAdmin />;
 
   return (
     <div className="h-full w-full" style={{ fontFamily: 'var(--font-body)', minHeight: '100dvh' }}>

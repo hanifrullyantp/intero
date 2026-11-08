@@ -54,3 +54,21 @@ export function setActiveProject(next: Partial<ActiveProject>) {
 export function clearActiveProject() {
   localStorage.removeItem(ACTIVE);
 }
+
+const LOCAL_CLOUD = 'intero_local_cloud';
+
+export function rememberLocalCloud(localId: string, cloudId: string | null) {
+  try {
+    const map = JSON.parse(localStorage.getItem(LOCAL_CLOUD) || '{}') as Record<string, string>;
+    if (cloudId) map[localId] = cloudId;
+    else delete map[localId];
+    localStorage.setItem(LOCAL_CLOUD, JSON.stringify(map));
+  } catch { /* browser menolak storage */ }
+}
+
+export function cloudIdForLocal(localId: string): string | null {
+  try {
+    const map = JSON.parse(localStorage.getItem(LOCAL_CLOUD) || '{}') as Record<string, string>;
+    return map[localId] || null;
+  } catch { return null; }
+}

@@ -229,6 +229,10 @@ export interface WizardInput {
   options: {
     magiccom: boolean; dispenser: boolean; microwave: boolean;
     bar: boolean; dishRack: boolean; spiceRack: boolean; gasRack: boolean;
+    /** false = estimasi tidak memuat kabinet atas, jadi baris atas tidak digambar. */
+    wallCabinets?: boolean;
+    /** false = kompor ada, cooker hood tidak. */
+    hood?: boolean;
   };
   style: string | null;
   material: {

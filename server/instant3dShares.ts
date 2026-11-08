@@ -29,3 +29,10 @@ export function getShare(id: string): { name: string; payload: string } | null {
     .get(id) as { name: string; payload: string } | undefined;
   return row ?? null;
 }
+
+export function putShare(id: string, name: string, payload: unknown): void {
+  db.prepare(
+    `INSERT INTO instant3d_shares (id, name, payload) VALUES (?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET name = excluded.name, payload = excluded.payload`,
+  ).run(id, name.slice(0, 200), JSON.stringify(payload));
+}

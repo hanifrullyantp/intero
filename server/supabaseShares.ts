@@ -31,6 +31,14 @@ export async function createShareSupabase(
   return { id };
 }
 
+export async function putShareSupabase(id: string, name: string, payload: unknown): Promise<void> {
+  const { error } = await client().from("instant3d_shares").upsert(
+    { id, name: name.slice(0, 200), payload },
+    { onConflict: "id" },
+  );
+  if (error) throw new Error(error.message);
+}
+
 export async function getShareSupabase(id: string): Promise<{ name: string; payload: unknown } | null> {
   if (!/^[A-Za-z0-9_-]{8,32}$/.test(id)) return null;
   const { data, error } = await client().from("instant3d_shares").select("name, payload").eq("id", id).maybeSingle();

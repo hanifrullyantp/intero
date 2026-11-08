@@ -73,6 +73,11 @@
       "destination": "/api/:path*"
     },
     {
+      "source": "/admin",
+      "has": [{ "type": "host", "value": "3d.intero.id" }],
+      "destination": "/3d/index.html"
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "3d.intero.id" }],
       "destination": "/3d/:path*"

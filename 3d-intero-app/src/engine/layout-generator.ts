@@ -36,6 +36,8 @@ export function generateLayout(input: WizardInput, settings: ProjectSettings): {
   const countertop = style ? style.countertop : input.material.countertop;
   const items: NewItemInput[] = [];
   const opt = input.options;
+  const wantWall = opt.wallCabinets !== false;
+  const wantHood = opt.hood !== false;
 
   for (const wall of walls) {
     const v = wallVec(wall);
@@ -85,7 +87,7 @@ export function generateLayout(input: WizardInput, settings: ProjectSettings): {
     if (j.atStart) {
       const cid = uid('CB');
       items.push({ id: cid, type: 'corner_base', dims: { w: CORNER_BASE_LEG, h: settings.baseHeight, d: CORNER_BASE_LEG }, name: 'Corner Base L', wallId: wall.id, orderIndex: order++, materials: mat, config: { cornerDoorStyle: 'bifold', lazySusan: true, cornerOrientation: 'auto' } });
-      items.push({ id: uid('CW'), type: 'corner_wall', dims: { w: CORNER_WALL_LEG, h: 700, d: CORNER_WALL_LEG }, name: 'Corner Wall L', wallId: wall.id, orderIndex: order++, materials: mat, config: { cornerDoorStyle: 'bifold', cornerOrientation: 'auto', parentId: cid }, led: ledCfg });
+      if (wantWall) items.push({ id: uid('CW'), type: 'corner_wall', dims: { w: CORNER_WALL_LEG, h: 700, d: CORNER_WALL_LEG }, name: 'Corner Wall L', wallId: wall.id, orderIndex: order++, materials: mat, config: { cornerDoorStyle: 'bifold', cornerOrientation: 'auto', parentId: cid }, led: ledCfg });
     }
     seq.forEach((s, idx) => {
       const id = uid('BC');
@@ -96,8 +98,8 @@ export function generateLayout(input: WizardInput, settings: ProjectSettings): {
       if (j.atStart && idx === 0) ww += CORNER_BASE_LEG - CORNER_WALL_LEG;
       if (j.atEnd && idx === seq.length - 1) ww += CORNER_BASE_LEG - CORNER_WALL_LEG;
       if (s.type === 'cooktop_base') {
-        items.push({ id: uid('HD'), type: 'hood', dims: { w: ww, h: 1050, d: settings.wallDepth }, name: `Cooker Hood ${Math.round(ww / 10)}cm`, wallId: wall.id, orderIndex: order++, materials: mat, config: { hoodHeight: 70, parentId: id }, led: { underCabinet: true } });
-      } else {
+        if (wantHood) items.push({ id: uid('HD'), type: 'hood', dims: { w: ww, h: 1050, d: settings.wallDepth }, name: `Cooker Hood ${Math.round(ww / 10)}cm`, wallId: wall.id, orderIndex: order++, materials: mat, config: { hoodHeight: 70, parentId: id }, led: { underCabinet: true } });
+      } else if (wantWall) {
         const cfg: ItemConfig = { doorCount: ww > 600 ? 2 : 1, parentId: id };
         if (s.type === 'sink_base') cfg.glassDoor = true;
         items.push({ id: uid('WC'), type: 'wall', dims: { w: ww, h: 700, d: settings.wallDepth }, name: `Wall Cabinet ${Math.round(ww / 10)}cm`, wallId: wall.id, orderIndex: order++, materials: mat, config: cfg, led: ledCfg });

@@ -20,6 +20,7 @@ import { isSimpleShellActive } from '../../lib/simple-shell-flag';
 import { docForAutosave } from '../../projectdoc/session';
 import { getActiveProject, getSession } from '../../lib/account';
 import { saveCloudProject } from '../../lib/cloud-projects';
+import { getOpenShare, updateProjectShare } from '../../lib/share-link';
 import { loadCatalog, saveCatalog, PRESET_CATALOG } from '../../lib/catalog';
 import { COLOR_PRESETS } from '../../lib/constants';
 import type { DoorMaterial } from '../../types';
@@ -36,6 +37,7 @@ import { launchVR } from '../xr/launch';
 import { teamSession } from '../../lib/team-session';
 import { forgetShareUrl } from '../../lib/share-link';
 import { AiAssistant } from './AiAssistant';
+import { RenderAi } from './RenderAi';
 
 export function Editor({ onBackToLanding }: { onBackToLanding: () => void }) {
   const s = useStore();
@@ -98,7 +100,7 @@ export function Editor({ onBackToLanding }: { onBackToLanding: () => void }) {
     let t: ReturnType<typeof setTimeout> | null = null;
     const save = async () => {
       const st = useStore.getState();
-      if (st.shareMode) return;
+      if (st.shareMode === 'view') return;
       if (!st.items.length && !st.walls.length) return;
       if (isProjectDocV1Enabled()) {
         const bundle = docForAutosave();
@@ -106,6 +108,13 @@ export function Editor({ onBackToLanding }: { onBackToLanding: () => void }) {
       }
       const data = useStore.getState().toProjectData();
       await saveDraft(data);
+      if (st.shareMode === 'edit') {
+        const open = getOpenShare();
+        if (!open) return;
+        try { await updateProjectShare(open.id, data); } catch { return; }
+        st.markSaved();
+        return;
+      }
       const active = getActiveProject();
       if (active.localId) { try { await saveLocalProject(active.localId, data); } catch { /* salinan lokal opsional */ } }
       if (active.cloudId && getSession()) {
@@ -265,6 +274,7 @@ export function Editor({ onBackToLanding }: { onBackToLanding: () => void }) {
       {startChat && <StartChat onClose={() => setStartChat(false)} onWizard={() => { if (isSimpleShellActive(useStore.getState().uiMode)) { toast('Wizard lengkap ada di Mode Advanced.', 'info'); return; } setStartChat(false); s.ui({ showWizard: true }); }} />}
       {s.showWizard && !shell && <Wizard onClose={() => s.ui({ showWizard: false })} />}
       <AiAssistant open={s.showAiChat} onClose={() => s.ui({ showAiChat: false })} />
+      <RenderAi open={s.showRenderAi} onClose={() => s.ui({ showRenderAi: false })} />
       <ArDialog /><PinPickBanner /><PhotoOverlay /><PriceListDialog />
       {s.showBuilder && !shell && <ComponentBuilder onClose={() => s.ui({ showBuilder: false })} />}
       {s.dialog?.kind === 'confirm' && (
@@ -284,7 +294,7 @@ function ShareBanner({ mode }: { mode: 'view' | 'edit' }) {
   return (
     <div className="share-banner shrink-0" style={{ minHeight: 34, background: mode === 'view' ? 'var(--brand-primary-soft)' : '#FFF7E6', color: mode === 'view' ? 'var(--brand-primary)' : '#92600A', borderBottom: '1px solid var(--border)' }}>
       {mode === 'view' ? <Eye size={14} /> : <Link2 size={14} />}
-      <span className="flex-1 truncate">{mode === 'view' ? 'Mode Lihat Saja — Anda membuka tautan bersama. Pengeditan dinonaktifkan.' : 'Dibuka dari tautan bersama (bisa edit). Perubahan tersimpan lokal & tidak mengubah tautan.'}</span>
+      <span className="flex-1 truncate">{mode === 'view' ? 'Mode Lihat Saja — tautan ini menampilkan simpanan cloud terbaru.' : 'Bisa edit. Perubahan tersimpan ke tautan dan ke akun pemilik, jadi perangkat lain melihat versi yang sama.'}</span>
       <button className="btn btn-sm btn-secondary" style={{ height: 24, fontSize: 11 }} onClick={() => fileActions.download()}>Unduh .intero</button>
       <button className="icon-btn" style={{ width: 24, height: 24 }} onClick={close} data-tip="Tutup tautan"><X size={13} /></button>
     </div>

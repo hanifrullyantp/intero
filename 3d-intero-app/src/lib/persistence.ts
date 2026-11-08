@@ -3,6 +3,8 @@ import Dexie, { type Table } from 'dexie';
 import type { HistoryEntry } from '../projectdoc/history';
 import { commandLogSchema } from '../projectdoc/history';
 import { projectDocSchema, type ProjectDoc } from '../projectdoc/schema';
+import type { EstimatorWizardLaunch } from './estimator-launch';
+import { parseEstimatorWizard } from './estimator-launch';
 import type { CatalogItem, CustomComponent, PriceItem, ProjectData } from '../types';
 import { downloadBlob, downloadDataUrl, pickFile, sanitizeFilename } from './utils';
 
@@ -79,12 +81,26 @@ export function validateProjectData(raw: unknown): raw is ProjectData {
 }
 
 export async function openInteroFile(): Promise<ProjectData | null> {
+  const opened = await openInteroDocument();
+  if (!opened) return null;
+  if (opened.kind === 'wizard') throw new Error('File ini berisi wizard estimasi. Buka lewat menu File di editor.');
+  return opened.project;
+}
+
+export type OpenedInteroDocument =
+  | { kind: 'project'; project: ProjectData }
+  | { kind: 'wizard'; launch: EstimatorWizardLaunch };
+
+export async function openInteroDocument(): Promise<OpenedInteroDocument | null> {
   const f = await pickFile('.intero,.json');
   if (!f || typeof f.data !== 'string') return null;
   try {
     const parsed = JSON.parse(f.data) as unknown;
+    if (parsed && typeof parsed === 'object' && (parsed as { kind?: string }).kind === 'wizard') {
+      return { kind: 'wizard', launch: parseEstimatorWizard(parsed) };
+    }
     if (!validateProjectData(parsed)) throw new Error('Struktur file tidak valid');
-    return parsed;
+    return { kind: 'project', project: parsed };
   } catch (e) {
     throw new Error(`File .intero tidak valid: ${(e as Error).message}`);
   }

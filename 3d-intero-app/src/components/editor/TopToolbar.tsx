@@ -158,6 +158,7 @@ export function TopToolbar({ onBackToLanding, headless }: { onBackToLanding: () 
         {!shell && <button type="button" className={`btn btn-sm ${s.lightsOn ? 'btn-primary' : 'btn-secondary'} hidden sm:inline-flex`} onClick={() => s.toggleLights()} data-tip={s.lightsOn ? 'Matikan lampu LED' : 'Nyalakan lampu LED'}>{s.lightsOn ? <Lightbulb size={15} /> : <LightbulbOff size={15} />}{s.lightsOn ? 'Lampu On' : 'Lampu Off'}</button>}
         <div className={`seg ${shell ? 'inline-flex' : 'hidden xl:inline-flex'}`} title="Mode kerja (Ctrl+Shift+P)"><button type="button" className={s.appMode === 'design' ? 'active' : ''} onClick={() => s.setAppMode('design')}>Desain</button><button type="button" className={s.appMode === 'production' ? 'active' : ''} onClick={() => s.setAppMode('production')}>Produksi</button></div>
         <button type="button" className={`btn btn-sm ${s.showAiChat ? 'btn-primary' : 'btn-secondary'}`} data-tip="Edit Desain via AI Chat Assistant" onClick={() => s.ui({ showAiChat: !s.showAiChat })}><Sparkles size={15} /><span className="hidden md:inline">AI Edit</span></button>
+        <button type="button" className={`btn btn-sm ${s.showRenderAi ? 'btn-primary' : 'btn-secondary'}`} data-tip="Render realistis dari geometri dapur" onClick={() => s.ui({ showRenderAi: !s.showRenderAi })}><Camera size={15} /><span className="hidden md:inline">Render AI</span></button>
         {!shell && <button type="button" className={`icon-btn ${s.showDimensions ? 'active' : ''}`} data-tip="Dimensi (Shift+D)" onClick={() => { s.setDim({ showDimensions: !s.showDimensions }); s.ui({ showDimPanel: !s.showDimensions }); }}><Ruler size={17} /></button>}
         {!shell && <button type="button" className="icon-btn" data-tip="Cari fitur (/)" onClick={() => s.ui({ showSearch: true })}><Search size={17} /></button>}
         {!shell && <button type="button" className="icon-btn" data-tour="share-btn" data-tip="Bagikan tautan (lihat saja / bisa edit)" onClick={() => setShareOpen(true)}><Share2 size={17} /></button>}
@@ -272,11 +273,12 @@ function ShareDialog({ onClose, onTeam }: { onClose: () => void; onTeam: () => v
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [copied, setCopied] = useState(false);
+  const docId = useRef<string | null>(null);
   useEffect(() => {
     let cancel = false;
     setBusy(true); setErr(''); setLink(''); setCopied(false);
-    createProjectShare(useStore.getState().toProjectData(), mode)
-      .then((url) => { if (!cancel) setLink(url); })
+    createProjectShare(useStore.getState().toProjectData(), mode, docId.current)
+      .then((created) => { if (!cancel) { docId.current = created.docId; setLink(created.url); } })
       .catch((e: Error) => { if (!cancel) setErr(e.message || 'Gagal membuat tautan'); })
       .finally(() => { if (!cancel) setBusy(false); });
     return () => { cancel = true; };
@@ -301,7 +303,7 @@ function ShareDialog({ onClose, onTeam }: { onClose: () => void; onTeam: () => v
           </button>
           <button type="button" className="tile p-3 flex flex-col gap-1" style={mode === 'edit' ? { borderColor: 'var(--brand-primary)', background: 'var(--bg-selected)' } : undefined} onClick={() => setMode('edit')}>
             <span className="flex items-center gap-2 text-[13px] font-bold"><Link2 size={15} />Bisa edit</span>
-            <span className="text-[11px] text-left" style={{ color: 'var(--text-secondary)' }}>Penerima bisa mengedit di perangkatnya (tersimpan lokal).</span>
+            <span className="text-[11px] text-left" style={{ color: 'var(--text-secondary)' }}>Penerima bisa mengedit. Hasilnya tersimpan ke cloud dan terlihat di tautan lihat.</span>
           </button>
         </div>
         <Field label="Tautan berbagi">
@@ -310,7 +312,7 @@ function ShareDialog({ onClose, onTeam }: { onClose: () => void; onTeam: () => v
             <button className="btn btn-primary btn-sm shrink-0" style={{ height: 32 }} disabled={!link || busy} onClick={copy}>{copied ? <Check size={14} /> : null}{copied ? 'Disalin' : 'Salin Link'}</button>
           </div>
         </Field>
-        {err ? <p className="text-[12px]" style={{ color: 'var(--danger)' }}>{err}</p> : <p className="text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>Tautan pendek (sekitar 40 karakter). Desain tersimpan di server, jadi bisa dibuka dari WhatsApp atau email. Perubahan penerima tidak mengubah proyek Anda.</p>}
+        {err ? <p className="text-[12px]" style={{ color: 'var(--danger)' }}>{err}</p> : <p className="text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>Tautan lihat dan tautan edit memakai dokumen yang sama. Kalau Anda masuk, simpanan ikut ke akun dan bisa dibuka di perangkat lain.</p>}
         <div className="flex items-center gap-2"><button className="btn btn-secondary" onClick={onTeam}><UsersRound size={14} />Kolaborasi tim langsung</button><div className="flex-1" /><button className="btn btn-secondary" onClick={onClose}>Tutup</button></div>
       </div>
     </Modal>

@@ -1,7 +1,8 @@
-import { clearActiveProject, getActiveProject, getSession, setActiveProject } from '../../lib/account';
+import { clearActiveProject, getActiveProject, getSession, rememberLocalCloud, setActiveProject } from '../../lib/account';
 import { saveCloudProject } from '../../lib/cloud-projects';
-import { exportImage, exportObj, exportSketchUpFallback, openInteroFile, saveInteroFile, saveLocalProject } from '../../lib/persistence';
-import { forgetShareUrl } from '../../lib/share-link';
+import { applyEstimatorWizard } from '../../engine/commit-layout';
+import { exportImage, exportObj, exportSketchUpFallback, openInteroDocument, saveInteroFile, saveLocalProject } from '../../lib/persistence';
+import { forgetShareUrl, getOpenShare, updateProjectShare } from '../../lib/share-link';
 import { useStore } from '../../store';
 import type { ProjectData } from '../../types';
 import { toast } from '../ui';
@@ -12,6 +13,7 @@ export function applyOpenedProject(data: ProjectData, active: { cloudId: string 
   st.loadProject(data);
   st.ui({ shareMode: null, resetViewRequest: st.resetViewRequest + 1 });
   setActiveProject(active);
+  if (active.localId) rememberLocalCloud(active.localId, active.cloudId);
   forgetShareUrl();
   st.markSaved();
 }
@@ -19,6 +21,16 @@ export function applyOpenedProject(data: ProjectData, active: { cloudId: string 
 async function persist(as: boolean) {
   const s = useStore.getState();
   if (s.shareMode === 'view') { toast('Mode lihat saja. Unduh file .intero jika ingin salinan.', 'warning'); return; }
+  if (s.shareMode === 'edit') {
+    const open = getOpenShare();
+    if (!open) { toast('Tautan ini tidak menyimpan balik ke cloud.', 'warning'); return; }
+    try {
+      await updateProjectShare(open.id, useStore.getState().toProjectData());
+      useStore.getState().markSaved();
+      toast('Tersimpan ke tautan dan ke akun pemilik. Perangkat lain melihat versi ini.', 'success');
+    } catch (e) { toast((e as Error).message, 'error'); }
+    return;
+  }
   let name = s.projectName;
   const prev = getActiveProject();
   if (as) {
@@ -29,7 +41,9 @@ async function persist(as: boolean) {
   }
   const data = useStore.getState().toProjectData();
   const localId = await saveLocalProject(as ? null : prev.localId, data);
-  setActiveProject({ localId, cloudId: as ? null : prev.cloudId });
+  const cloudId = as ? null : prev.cloudId;
+  setActiveProject({ localId, cloudId });
+  rememberLocalCloud(localId, cloudId);
   const session = getSession();
   if (!session) {
     s.markSaved();
@@ -39,6 +53,7 @@ async function persist(as: boolean) {
   try {
     const row = await saveCloudProject({ id: as ? null : prev.cloudId, name, project: data });
     setActiveProject({ cloudId: row.id, localId });
+    rememberLocalCloud(localId, row.id);
     useStore.getState().markSaved();
     toast(`"${name}" tersimpan di akun dan di perangkat ini`, 'success');
   } catch (e) {
@@ -56,8 +71,10 @@ export const fileActions = {
   },
   async openFile() {
     try {
-      const data = await openInteroFile();
-      if (!data) return;
+      const opened = await openInteroDocument();
+      if (!opened) return;
+      if (opened.kind === 'wizard') applyEstimatorWizard(opened.launch);
+      const data = opened.kind === 'wizard' ? useStore.getState().toProjectData() : opened.project;
       const localId = await saveLocalProject(null, data);
       applyOpenedProject(data, { cloudId: null, localId });
       toast(`"${data.projectName}" dibuka dari file (${data.cabinets.length} komponen)`, 'success');

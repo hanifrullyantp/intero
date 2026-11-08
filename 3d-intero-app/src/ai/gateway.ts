@@ -30,6 +30,10 @@ export interface AiGatewayEnv {
   apiKey: string | null;
   models: AiModels;
   fetchImpl?: typeof fetch;
+  /** Diisi Super Admin. Mati berarti model tidak dipanggil. */
+  killed?: boolean;
+  temperature?: number;
+  maxTokens?: number;
 }
 
 const DEFAULT_MODELS: AiModels = {
@@ -246,8 +250,8 @@ async function callModel(tier: Exclude<AiTier, 'T0'>, utterance: string, doc: Pr
     },
     body: JSON.stringify({
       model,
-      temperature: 0.2,
-      max_tokens: 800,
+      temperature: env.temperature ?? 0.2,
+      max_tokens: env.maxTokens ?? 800,
       messages: [
         { role: 'system', content: SYSTEM },
         { role: 'user', content: `${utterance}\n\n${docBrief(doc, selectedIds)}` },
@@ -271,6 +275,15 @@ export async function runAiGateway(utterance: string, doc: ProjectDoc, selectedI
       ? `${built.message} ${previewed.preview.violations[0]}`
       : built.message;
     return { tier, message, commands: previewed.commands, preview: previewed.preview, model: null };
+  }
+  if (env.killed) {
+    return {
+      tier,
+      message: 'AI sedang dimatikan dari Super Admin. Perintah model tidak dijalankan.',
+      commands: [],
+      preview: { lines: [], violations: [], beforeCount: doc.items.length, afterCount: doc.items.length },
+      model: null,
+    };
   }
   if (!env.apiKey) {
     return {
