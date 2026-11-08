@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { normalizeProjectData } from '../src/lib/persistence';
 import { applyCommand } from '../src/projectdoc/apply';
 import { fromProjectData, toProjectData } from '../src/projectdoc/adapter';
 import { isProjectDocV1Enabled } from '../src/projectdoc/flag';
@@ -341,5 +342,36 @@ describe('applyCommand', () => {
 
     const crash = applyCommand(ok.doc, { type: 'apply_template', targetIds: ['cab_base_0002'], templateId: 'base_60', wallId: 'dinding_kiri', offsetCm: 20 });
     expect(crash.violations.some((line) => line.includes('bertabrakan'))).toBe(true);
+  });
+
+  it('normalizeProjectData menangani berbagai variasi format simpanan dan share', () => {
+    // 1. Format legacy dengan items dan name
+    const legacy = {
+      name: 'Dapur Minimalis',
+      items: [{ id: 'item_1', name: 'Kabinet 1', type: 'base', width: 60, height: 85, depth: 60, x: 10, y: 0 }],
+      walls: [{ id: 'w1', name: 'Dinding Utama', start: { x: 0, z: 0 }, end: { x: 3000, z: 0 } }],
+    };
+    const normLegacy = normalizeProjectData(legacy);
+    expect(normLegacy).not.toBeNull();
+    expect(normLegacy?.projectName).toBe('Dapur Minimalis');
+    expect(normLegacy?.cabinets).toHaveLength(1);
+    expect(normLegacy?.cabinets[0].dims.w).toBe(600); // 60cm dikonversi ke mm
+    expect(normLegacy?.walls).toHaveLength(1);
+
+    // 2. Format envelope berulang / string JSON
+    const stringified = JSON.stringify({ payload: { project: legacy } });
+    const normString = normalizeProjectData(stringified);
+    expect(normString).not.toBeNull();
+    expect(normString?.projectName).toBe('Dapur Minimalis');
+    expect(normString?.cabinets).toHaveLength(1);
+
+    // 3. Proyek kosong / field hilang tetap aman tanpa crash
+    const minimal = { cabinets: [{ id: 'c1' }] };
+    const normMinimal = normalizeProjectData(minimal);
+    expect(normMinimal).not.toBeNull();
+    expect(normMinimal?.projectName).toBe('Proyek');
+    expect(normMinimal?.cabinets[0].dims).toEqual({ w: 600, h: 850, d: 600 });
+    expect(normMinimal?.cabinets[0].position).toEqual({ x: 0, y: 0, z: 0 });
+    expect(normMinimal?.walls).toEqual([]);
   });
 });

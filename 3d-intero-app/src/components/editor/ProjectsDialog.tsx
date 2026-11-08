@@ -78,7 +78,7 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
                 <div key={row.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5" style={{ border: '1px solid var(--border)', background: active.localId === row.id ? 'var(--bg-selected)' : 'var(--bg-secondary)' }}>
                   <button type="button" className="flex-1 text-left min-w-0" onClick={() => loadLocal(row)}>
                     <div className="text-[13px] font-semibold truncate">{row.name}</div>
-                    <div className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>{timeAgo(row.savedAt)} · {row.data.cabinets?.length ?? 0} komponen</div>
+                    <div className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>{timeAgo(row.savedAt)} · {(row.data.cabinets ?? (row.data as { items?: unknown[] }).items)?.length ?? 0} komponen</div>
                   </button>
                   <button type="button" className="icon-btn" aria-label="Hapus dari perangkat" onClick={async () => { if (!window.confirm(`Hapus "${row.name}" dari perangkat ini?`)) return; await deleteLocalProject(row.id); if (getActiveProject().localId === row.id) setActiveProject({ localId: null }); refresh(); }}><Trash2 size={14} /></button>
                 </div>

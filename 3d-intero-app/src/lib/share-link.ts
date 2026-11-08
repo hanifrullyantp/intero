@@ -6,13 +6,38 @@ import { parseEstimatorWizard } from './estimator-launch';
 import type { ProjectData } from '../types';
 import { getActiveProject, getSession, setActiveProject } from './account';
 import { saveCloudProject } from './cloud-projects';
-import { validateProjectData } from './persistence';
+import { normalizeProjectData, validateProjectData } from './persistence';
 
-const SHARE_PATH = /^\/s\/([A-Za-z0-9_-]{8,32})\/?$/;
+const SHARE_PATH = /^\/(?:3d\/)?(?:s|v)\/([A-Za-z0-9_-]{6,64})\/?$/;
 
 export function shareIdFromPath(pathname: string): string | null {
   const m = pathname.match(SHARE_PATH);
   return m ? m[1] : null;
+}
+
+export function extractShareId(loc: { pathname: string; search: string; hash: string }): string | null {
+  const fromPath = shareIdFromPath(loc.pathname);
+  if (fromPath) return fromPath;
+
+  if (loc.search) {
+    try {
+      const searchParams = new URLSearchParams(loc.search);
+      const s = searchParams.get('s') || searchParams.get('share') || searchParams.get('v') || searchParams.get('id');
+      if (s && /^[A-Za-z0-9_-]{6,64}$/.test(s)) return s;
+    } catch { /* ignore */ }
+  }
+
+  const hash = (loc.hash.startsWith('#') ? loc.hash.slice(1) : loc.hash).trim();
+  if (hash.startsWith('/s/') || hash.startsWith('/v/') || hash.startsWith('/3d/')) {
+    const fromHashPath = shareIdFromPath(hash);
+    if (fromHashPath) return fromHashPath;
+  }
+  const hashMatch = hash.match(/^s=([A-Za-z0-9_-]{6,64})$/);
+  if (hashMatch && !hashMatch[1].includes('.')) {
+    return hashMatch[1];
+  }
+
+  return null;
 }
 
 export function shareUrlForId(id: string): string {
@@ -30,7 +55,8 @@ export function getOpenShare(): OpenShare | null { return openShare; }
 /** Hapus id tautan dari address bar setelah penerima menutup mode berbagi. */
 export function forgetShareUrl() {
   openShare = null;
-  history.replaceState(null, '', '/');
+  const base = typeof window !== 'undefined' && window.location.pathname.startsWith('/3d') ? '/3d/' : '/';
+  history.replaceState(null, '', base);
 }
 
 function slimProject(data: ProjectData): ProjectData {
@@ -94,16 +120,26 @@ export async function fetchProjectShare(id: string): Promise<{ mode: 'view' | 'e
   } catch {
     throw new Error('Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.');
   }
-  const body = (await res.json().catch(() => ({}))) as { payload?: unknown; error?: string };
+  const body = (await res.json().catch(() => ({}))) as { payload?: unknown; project?: unknown; error?: string };
   if (!res.ok) throw new Error(body.error === 'Not found' ? 'Tautan tidak ditemukan' : (body.error || 'Tautan tidak dapat dibuka'));
-  const envelope = body.payload as { project?: unknown; mode?: string } | undefined;
-  const raw = envelope && typeof envelope === 'object' && 'project' in envelope ? envelope.project : envelope;
-  if (!validateProjectData(raw)) throw new Error('Data proyek pada tautan tidak valid');
-  const record = envelope && typeof envelope === 'object' ? envelope as { mode?: string; docId?: string; cloudId?: string | null } : {};
-  const mode = record.mode === 'edit' ? 'edit' : 'view';
-  const docId = typeof record.docId === 'string' && record.docId ? record.docId : id;
-  const cloudId = typeof record.cloudId === 'string' && record.cloudId ? record.cloudId : null;
-  return { mode, project: raw, docId, cloudId };
+
+  let envelope = body.payload ?? body;
+  if (typeof envelope === 'string') {
+    try { envelope = JSON.parse(envelope); } catch { /* ignore */ }
+  }
+  const envObj = (envelope && typeof envelope === 'object') ? (envelope as Record<string, unknown>) : {};
+  let raw = envObj.project ?? envObj.payload ?? envelope;
+  if (typeof raw === 'string') {
+    try { raw = JSON.parse(raw); } catch { /* ignore */ }
+  }
+
+  const normalized = normalizeProjectData(raw);
+  if (!normalized) throw new Error('Data proyek pada tautan tidak valid');
+
+  const mode = envObj.mode === 'edit' ? 'edit' : 'view';
+  const docId = typeof envObj.docId === 'string' && envObj.docId ? String(envObj.docId) : id;
+  const cloudId = typeof envObj.cloudId === 'string' && envObj.cloudId ? String(envObj.cloudId) : null;
+  return { mode, project: normalized, docId, cloudId };
 }
 
 function payloadFromLegacyHash(hash: string): { mode: 'view' | 'edit'; data: unknown } | null {
@@ -132,6 +168,7 @@ export function wizardFromLegacyHash(hash: string): EstimatorWizardLaunch | null
 export function projectFromLegacyHash(hash: string): { mode: 'view' | 'edit'; project: ProjectData } | null {
   const payload = payloadFromLegacyHash(hash);
   if (!payload) return null;
-  if (!validateProjectData(payload.data)) throw new Error('Data proyek pada tautan tidak valid');
-  return { mode: payload.mode, project: payload.data };
+  const normalized = normalizeProjectData(payload.data);
+  if (!normalized) throw new Error('Data proyek pada tautan tidak valid');
+  return { mode: payload.mode, project: normalized };
 }

@@ -243,34 +243,82 @@ export const useStore = create<EditorStore>()((set, get) => ({
   },
   loadProject: (data) => {
     cancelDocArm();
-    const settings = { ...DEFAULT_SETTINGS, ...data.settings, countertop: { ...DEFAULT_SETTINGS.countertop, ...(data.settings?.countertop ?? {}) }, appearance: { ...DEFAULT_SETTINGS.appearance, ...(data.settings?.appearance ?? {}) }, production: { ...DEFAULT_SETTINGS.production, ...(data.settings?.production ?? {}) } };
-    const items = (data.cabinets ?? []).map((i) => ({ ...i, materials: { ...DEFAULT_MATERIALS, ...i.materials }, led: { ...DEFAULT_LED, ...i.led }, config: i.config ?? {} }));
-    const walls = data.walls ?? [];
-    const dimensions = data.dimensions ?? [];
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      ...data.settings,
+      countertop: { ...DEFAULT_SETTINGS.countertop, ...(data.settings?.countertop ?? {}) },
+      appearance: { ...DEFAULT_SETTINGS.appearance, ...(data.settings?.appearance ?? {}) },
+      production: { ...DEFAULT_SETTINGS.production, ...(data.settings?.production ?? {}) },
+    };
+    const rawCabinets = data.cabinets ?? (data as { items?: Item[] }).items ?? [];
+    const items: Item[] = rawCabinets.map((i, idx) => ({
+      id: i.id || `cab_${idx + 1}`,
+      name: i.name || 'Kabinet',
+      type: i.type || 'base',
+      wallId: i.wallId ?? null,
+      orderIndex: typeof i.orderIndex === 'number' ? i.orderIndex : idx,
+      position: {
+        x: Number(i.position?.x ?? (i as unknown as { x?: number }).x ?? 0),
+        y: Number(i.position?.y ?? (i as unknown as { y?: number }).y ?? 0),
+        z: Number(i.position?.z ?? (i as unknown as { z?: number }).z ?? 0),
+      },
+      rotationY: Number(i.rotationY ?? (i as unknown as { rotation?: number }).rotation ?? 0),
+      dims: {
+        w: Number(i.dims?.w ?? (i as unknown as { width?: number }).width ?? 600) || 600,
+        h: Number(i.dims?.h ?? (i as unknown as { height?: number }).height ?? 850) || 850,
+        d: Number(i.dims?.d ?? (i as unknown as { depth?: number }).depth ?? 600) || 600,
+      },
+      materials: { ...DEFAULT_MATERIALS, ...(i.materials ?? {}) },
+      led: { ...DEFAULT_LED, ...(i.led ?? {}) },
+      config: i.config ?? {},
+      visible: i.visible !== false,
+      locked: Boolean(i.locked),
+      colorLabel: i.colorLabel ?? null,
+      createdAt: i.createdAt || new Date().toISOString(),
+    }));
+    const rawWalls = data.walls ?? (data as { room?: { walls?: Wall[] } }).room?.walls ?? [];
+    const walls: Wall[] = rawWalls.map((w, idx) => ({
+      id: w.id || `wall_${idx + 1}`,
+      name: w.name || (w as unknown as { label?: string }).label || `Dinding ${idx + 1}`,
+      start: {
+        x: Number(w.start?.x ?? (w as unknown as { x1?: number }).x1 ?? 0),
+        z: Number(w.start?.z ?? (w as unknown as { y1?: number; z1?: number }).y1 ?? (w as unknown as { z1?: number }).z1 ?? 0),
+      },
+      end: {
+        x: Number(w.end?.x ?? (w as unknown as { x2?: number }).x2 ?? 0),
+        z: Number(w.end?.z ?? (w as unknown as { y2?: number; z2?: number }).y2 ?? (w as unknown as { z2?: number }).z2 ?? 0),
+      },
+    }));
+    const dimensions = Array.isArray(data.dimensions) ? data.dimensions : [];
     const customComponents = data.customComponents?.length ? data.customComponents : get().customComponents;
-    const projectName = data.projectName || 'Proyek';
+    const projectName = data.projectName || (data as { name?: string }).name || 'Proyek';
     const createdAt = data.createdAt || new Date().toISOString();
     const cleared = { past: [] as Snapshot[], future: [] as Snapshot[], selectedIds: [] as string[], dirty: false, openIds: [] as string[], docPast: [] as HistoryEntry[], docFuture: [] as HistoryEntry[], docPending: false };
     if (!isProjectDocV1Enabled()) {
       set({ projectName, createdAt, settings, walls, items, dimensions, customComponents, projectDoc: null, ...cleared });
       return;
     }
-    const doc = fromProjectData({
-      formatVersion: data.formatVersion, appVersion: data.appVersion, projectName, createdAt, modifiedAt: data.modifiedAt || createdAt,
-      settings, walls, cabinets: items, dimensions, customComponents,
-    }, { snapGizmoCm: Math.max(0.1, get().snapSize / 10) });
-    const projected = toProjectData(doc);
-    set({
-      projectName: projected.projectName,
-      createdAt: projected.createdAt,
-      settings: projected.settings,
-      walls: projected.walls,
-      items: projected.cabinets,
-      dimensions: Array.isArray(projected.dimensions) ? projected.dimensions : [],
-      customComponents: projected.customComponents?.length ? projected.customComponents : customComponents,
-      projectDoc: doc,
-      ...cleared,
-    });
+    try {
+      const doc = fromProjectData({
+        formatVersion: data.formatVersion, appVersion: data.appVersion, projectName, createdAt, modifiedAt: data.modifiedAt || createdAt,
+        settings, walls, cabinets: items, dimensions, customComponents,
+      }, { snapGizmoCm: Math.max(0.1, get().snapSize / 10) });
+      const projected = toProjectData(doc);
+      set({
+        projectName: projected.projectName,
+        createdAt: projected.createdAt,
+        settings: projected.settings,
+        walls: projected.walls,
+        items: projected.cabinets,
+        dimensions: Array.isArray(projected.dimensions) ? projected.dimensions : [],
+        customComponents: projected.customComponents?.length ? projected.customComponents : customComponents,
+        projectDoc: doc,
+        ...cleared,
+      });
+    } catch (e) {
+      console.warn('ProjectDoc sync fallback during loadProject:', e);
+      set({ projectName, createdAt, settings, walls, items, dimensions, customComponents, projectDoc: null, ...cleared });
+    }
   },
   toProjectData: () => {
     const s = get();

@@ -9,7 +9,7 @@ import { TooltipHost, ToastHost, toast } from './components/ui';
 import { SpotlightHost } from './components/Spotlight';
 import { useStore } from './store';
 import { applyEstimatorWizard } from './engine/commit-layout';
-import { fetchProjectShare, forgetShareUrl, projectFromLegacyHash, setOpenShare, shareIdFromPath, wizardFromLegacyHash } from './lib/share-link';
+import { extractShareId, fetchProjectShare, forgetShareUrl, projectFromLegacyHash, setOpenShare, wizardFromLegacyHash } from './lib/share-link';
 import { clearActiveProject } from './lib/account';
 import { SuperAdmin } from './components/SuperAdmin';
 
@@ -18,7 +18,7 @@ export default function App() {
   const [view, setView] = useState<'landing' | 'editor' | 'viewer'>('landing');
   const [authOpen, setAuthOpen] = useState(false);
   const theme = useStore((s) => s.theme);
-  const [openingShare, setOpeningShare] = useState(() => Boolean(shareIdFromPath(window.location.pathname) || window.location.hash.startsWith('#s=')));
+  const [openingShare, setOpeningShare] = useState(() => Boolean(extractShareId(window.location) || (window.location.hash.startsWith('#s=') && window.location.hash.includes('.'))));
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -36,7 +36,7 @@ export default function App() {
     };
     (async () => {
       if (window.location.hash === '#viewer') { useStore.getState().ui({ shareMode: 'view' }); setView('viewer'); return; }
-      const id = shareIdFromPath(window.location.pathname);
+      const id = extractShareId(window.location);
       if (id) {
         try {
           const opened = await fetchProjectShare(id);

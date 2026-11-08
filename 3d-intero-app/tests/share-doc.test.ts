@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { handleShareCreate, handleShareRead, handleShareUpdate, type ProjectRepo, type ShareRepo, type ShareRow } from '../src/lib/share-doc';
+import { handleShareCreate, handleShareRead, handleShareUpdate, readEnvelope, validProject, type ProjectRepo, type ShareRepo, type ShareRow } from '../src/lib/share-doc';
+import { extractShareId } from '../src/lib/share-link';
 
 function world() {
   const rows = new Map<string, ShareRow>();
@@ -47,5 +48,32 @@ describe('dokumen berbagi', () => {
       repo: box.repo, projects: box.projects, project: project('Curian'), mode: 'edit', docId: String(view.body.docId), cloudId: 'cloud_2', ownerId: 'user_2', newId: box.newId,
     });
     expect(stranger.status).toBe(403);
+  });
+
+  it('mendukung validasi dan pembacaan payload beragam (items/cabinets/legacy)', async () => {
+    const box = world();
+    const legacyProject = { name: 'Dapur Lama', items: [{ id: 'item_1' }], walls: [] };
+    expect(validProject(legacyProject)).toBe(true);
+
+    const env = readEnvelope({ app: 'Instant 3D', version: 1, project: legacyProject }, 'share_123');
+    expect(env).not.toBeNull();
+    expect(env?.mode).toBe('view');
+    expect(env?.docId).toBe('share_123');
+
+    // Membaca share dengan id panjang (seperti UUID)
+    const longId = '123e4567-e89b-12d3-a456-426614174000';
+    await box.repo.put(longId, { name: 'Proyek UUID', payload: { app: '3d-intero', version: 2, role: 'doc', mode: 'view', project: project('UUID'), docId: longId, cloudId: null, ownerId: null } });
+    const read = await handleShareRead(box.repo, box.projects, longId);
+    expect(read.status).toBe(200);
+  });
+
+  it('extractShareId mengekstrak id dari berbagai format URL', () => {
+    expect(extractShareId({ pathname: '/s/abcd1234', search: '', hash: '' })).toBe('abcd1234');
+    expect(extractShareId({ pathname: '/3d/s/abcd1234', search: '', hash: '' })).toBe('abcd1234');
+    expect(extractShareId({ pathname: '/v/abcd1234', search: '', hash: '' })).toBe('abcd1234');
+    expect(extractShareId({ pathname: '/', search: '?s=abcd1234', hash: '' })).toBe('abcd1234');
+    expect(extractShareId({ pathname: '/', search: '?share=abcd1234', hash: '' })).toBe('abcd1234');
+    expect(extractShareId({ pathname: '/', search: '', hash: '#/s/abcd1234' })).toBe('abcd1234');
+    expect(extractShareId({ pathname: '/', search: '', hash: '#s=abcd1234' })).toBe('abcd1234');
   });
 });

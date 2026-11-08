@@ -8,7 +8,7 @@ import { ArDialog, PinPickBanner } from '../xr/ArDialog';
 import { PhotoOverlay } from '../xr/PhotoOverlay';
 import { launchVR } from '../xr/launch';
 import { useXRCaps } from '../../xr/xr-manager';
-import { saveInteroFile, validateProjectData } from '../../lib/persistence';
+import { normalizeProjectData, saveInteroFile } from '../../lib/persistence';
 import { APP_NAME } from '../../lib/constants';
 import { toast } from '../ui';
 
@@ -23,10 +23,13 @@ export function Viewer({ onBack }: { onBack: () => void }) {
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const data = JSON.parse(await file.text()) as unknown;
-      if (!validateProjectData(data)) throw new Error('Struktur file tidak valid');
-      const st = useStore.getState(); st.loadProject(data); st.ui({ shareMode: 'view', resetViewRequest: st.resetViewRequest + 1 });
-      toast(`"${data.projectName}" dibuka (lihat saja)`, 'success');
+      const text = await file.text();
+      let data: unknown;
+      try { data = JSON.parse(text); } catch { throw new Error('Format file bukan JSON yang valid'); }
+      const normalized = normalizeProjectData(data);
+      if (!normalized) throw new Error('Struktur file tidak valid');
+      const st = useStore.getState(); st.loadProject(normalized); st.ui({ shareMode: 'view', resetViewRequest: st.resetViewRequest + 1 });
+      toast(`"${normalized.projectName}" dibuka (lihat saja)`, 'success');
     } catch (e) { toast(`File .intero tidak valid: ${(e as Error).message}`, 'error'); }
   };
   const empty = !s.items.length;

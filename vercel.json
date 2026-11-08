@@ -82,6 +82,12 @@
       "has": [{ "type": "host", "value": "3d.intero.id" }],
       "destination": "/3d/:path*"
     },
+    { "source": "/s/:id", "destination": "/3d/index.html" },
+    { "source": "/v/:id", "destination": "/3d/index.html" },
+    { "source": "/3d/s/:id", "destination": "/3d/index.html" },
+    { "source": "/3d/v/:id", "destination": "/3d/index.html" },
+    { "source": "/3d", "destination": "/3d/index.html" },
+    { "source": "/3d/", "destination": "/3d/index.html" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]

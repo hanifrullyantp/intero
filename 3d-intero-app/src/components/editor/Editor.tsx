@@ -49,6 +49,12 @@ export function Editor({ onBackToLanding }: { onBackToLanding: () => void }) {
 
   // Draft restore + komponen kustom
   useEffect(() => {
+    const dismiss = () => setDraft(null);
+    window.addEventListener('intero:projectLoaded', dismiss);
+    return () => window.removeEventListener('intero:projectLoaded', dismiss);
+  }, []);
+
+  useEffect(() => {
     if (checked.current) return; checked.current = true;
     listMyComponents().then((c) => { if (c.length) useStore.getState().setCustomComponents(c); });
     loadPrices().then((p) => { if (p) useStore.getState().ui({ prices: p }); });

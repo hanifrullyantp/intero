@@ -1,7 +1,7 @@
 import { clearActiveProject, getActiveProject, getSession, rememberLocalCloud, setActiveProject } from '../../lib/account';
 import { saveCloudProject } from '../../lib/cloud-projects';
 import { applyEstimatorWizard } from '../../engine/commit-layout';
-import { exportImage, exportObj, exportSketchUpFallback, openInteroDocument, saveInteroFile, saveLocalProject } from '../../lib/persistence';
+import { exportImage, exportObj, exportSketchUpFallback, normalizeProjectData, openInteroDocument, saveInteroFile, saveLocalProject } from '../../lib/persistence';
 import { forgetShareUrl, getOpenShare, updateProjectShare } from '../../lib/share-link';
 import { useStore } from '../../store';
 import type { ProjectData } from '../../types';
@@ -9,13 +9,15 @@ import { toast } from '../ui';
 import { sceneRef } from './Viewport';
 
 export function applyOpenedProject(data: ProjectData, active: { cloudId: string | null; localId: string | null }) {
+  const normalized = normalizeProjectData(data) ?? data;
   const st = useStore.getState();
-  st.loadProject(data);
+  st.loadProject(normalized);
   st.ui({ shareMode: null, resetViewRequest: st.resetViewRequest + 1 });
   setActiveProject(active);
   if (active.localId) rememberLocalCloud(active.localId, active.cloudId);
   forgetShareUrl();
   st.markSaved();
+  window.dispatchEvent(new Event('intero:projectLoaded'));
 }
 
 async function persist(as: boolean) {

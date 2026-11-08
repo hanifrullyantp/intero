@@ -268,12 +268,15 @@ const distDir = path.join(rootDir, "dist");
 
 app.use(express.static(distDir));
 
-app.get("*", (_req, res) => {
-  const index = path.join(distDir, "index.html");
-  if (fs.existsSync(index)) {
-    res.sendFile(index);
+app.get("*", (req, res) => {
+  const is3d = (req.hostname || "").startsWith("3d.") || req.path.startsWith("/3d") || req.path.startsWith("/s/") || req.path.startsWith("/v/");
+  const targetIndex = is3d ? path.join(distDir, "3d", "index.html") : path.join(distDir, "index.html");
+  if (fs.existsSync(targetIndex)) {
+    res.sendFile(targetIndex);
   } else {
-    res.status(404).send("Build the client first (npm run build)");
+    const fallback = path.join(distDir, "index.html");
+    if (fs.existsSync(fallback)) res.sendFile(fallback);
+    else res.status(404).send("Build the client first (npm run build)");
   }
 });
 

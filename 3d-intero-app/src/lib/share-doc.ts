@@ -30,7 +30,7 @@ export interface PublicShare {
   cloudId: string | null;
 }
 
-const ID_RE = /^[A-Za-z0-9_-]{8,32}$/;
+const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 
 export function isShareId(id: string): boolean {
   return ID_RE.test(id);
@@ -38,28 +38,49 @@ export function isShareId(id: string): boolean {
 
 export function projectNameOf(project: unknown): string {
   if (!project || typeof project !== 'object') return 'Proyek';
-  const name = (project as { projectName?: unknown }).projectName;
+  const row = project as { projectName?: unknown; name?: unknown; meta?: { nama?: unknown } };
+  const name = row.projectName || row.name || row.meta?.nama;
   return typeof name === 'string' && name.trim() ? name.trim().slice(0, 200) : 'Proyek';
 }
 
 export function validProject(project: unknown): boolean {
   if (!project || typeof project !== 'object') return false;
-  const row = project as { cabinets?: unknown; walls?: unknown; projectName?: unknown };
-  return Array.isArray(row.cabinets) && Array.isArray(row.walls) && typeof row.projectName === 'string';
+  const row = project as { cabinets?: unknown; items?: unknown; walls?: unknown; room?: { walls?: unknown }; projectName?: unknown; name?: unknown; meta?: { nama?: unknown } };
+  const hasItems = Array.isArray(row.cabinets) || Array.isArray(row.items);
+  const hasWalls = Array.isArray(row.walls) || (row.room && Array.isArray((row.room as { walls?: unknown }).walls));
+  const hasName = typeof row.projectName === 'string' || typeof row.name === 'string' || typeof row.meta?.nama === 'string';
+  return Boolean(hasItems && hasWalls && hasName);
 }
 
 export function readEnvelope(payload: unknown, rowId: string): ShareEnvelope | null {
+  if (typeof payload === 'string') {
+    try { payload = JSON.parse(payload); } catch { /* ignore */ }
+  }
   if (!payload || typeof payload !== 'object') return null;
+
+  // If payload is already a direct project (without wrapper)
+  if (validProject(payload) && !('role' in payload) && !('project' in payload)) {
+    return {
+      app: '3d-intero',
+      version: 2,
+      role: 'doc',
+      mode: 'view',
+      project: payload,
+      docId: rowId,
+      cloudId: null,
+      ownerId: null,
+    };
+  }
+
   const row = payload as Partial<ShareEnvelope> & { version?: number };
-  if (row.app !== '3d-intero' || (row.version !== 1 && row.version !== 2)) return null;
-  if (row.mode !== 'view' && row.mode !== 'edit') return null;
-  if (!validProject(row.project)) return null;
+  if (!row.project || !validProject(row.project)) return null;
+  const mode: ShareMode = row.mode === 'edit' ? 'edit' : 'view';
   const docId = typeof row.docId === 'string' && isShareId(row.docId) ? row.docId : rowId;
   return {
     app: '3d-intero',
     version: 2,
     role: row.role === 'link' ? 'link' : 'doc',
-    mode: row.mode,
+    mode,
     project: row.project,
     docId,
     cloudId: typeof row.cloudId === 'string' && row.cloudId ? row.cloudId.slice(0, 80) : null,

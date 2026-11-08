@@ -1,6 +1,6 @@
 import type { ProjectData } from '../types';
 import { clearSession, getSession, type SessionUser } from './account';
-import { validateProjectData } from './persistence';
+import { normalizeProjectData, validateProjectData } from './persistence';
 
 export interface CloudProjectMeta { id: string; name: string; updatedAt: string }
 
@@ -54,8 +54,13 @@ export async function fetchCloudProject(id: string): Promise<ProjectData> {
   const res = await api(`/api/3d/projects/${encodeURIComponent(id)}`);
   if (!res.ok) throw new Error(await readError(res));
   const body = (await res.json()) as { project?: unknown };
-  if (!validateProjectData(body.project)) throw new Error('Data proyek di akun tidak valid');
-  return body.project;
+  let project = body.project;
+  if (typeof project === 'string') {
+    try { project = JSON.parse(project); } catch { /* ignore */ }
+  }
+  const normalized = normalizeProjectData(project);
+  if (!normalized) throw new Error('Data proyek di akun tidak valid');
+  return normalized;
 }
 
 export async function saveCloudProject(input: { id?: string | null; name: string; project: ProjectData }): Promise<CloudProjectMeta> {
