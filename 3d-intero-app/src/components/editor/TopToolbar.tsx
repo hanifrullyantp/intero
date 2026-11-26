@@ -8,7 +8,7 @@ import { SearchPalette } from '../Spotlight';
 import { fileActions } from './file-actions';
 import { ProjectsDialog } from './ProjectsDialog';
 import { toast, Modal, Field, DragNumber, Kbd, Select, Toggle, ColorPicker } from '../ui';
-import { APP_NAME, COUNTERTOP_TYPES, SHORTCUTS } from '../../lib/constants';
+import { APP_NAME, COUNTERTOP_TYPES, SHORTCUTS, countertopSwatch } from '../../lib/constants';
 import type { CountertopType } from '../../types';
 import { TeamCollaborationDialog } from './TeamCollaborationDialog';
 import { useXRCaps } from '../../xr/xr-manager';
@@ -218,7 +218,8 @@ function PrefsModal({ onClose }: { onClose: () => void }) {
           <div className="pt-4 flex flex-col gap-3">
             <span className="panel-title">Countertop Default</span>
             <div className="grid grid-cols-2 gap-4">
-              <Field label="Jenis"><Select value={ct.type} onChange={(v) => s.setCountertop({ type: v as CountertopType })} options={(Object.keys(COUNTERTOP_TYPES) as CountertopType[]).map((k) => ({ value: k, label: COUNTERTOP_TYPES[k].name }))} /></Field>
+              <Field label="Jenis"><Select value={ct.type} onChange={(v) => s.setCountertop({ type: v as CountertopType, color: null })} options={(Object.keys(COUNTERTOP_TYPES) as CountertopType[]).map((k) => ({ value: k, label: COUNTERTOP_TYPES[k].name }))} /></Field>
+              <ColorPicker label="Warna top table" value={countertopSwatch(ct.type, ct.color)} onChange={(hex, c) => { if (c) s.setCountertop({ color: hex }); }} />
               <Field label="Tebal"><DragNumber value={ct.thickness} min={12} max={60} onChange={(v, c) => { if (c) s.setCountertop({ thickness: v }); }} /></Field>
               <Field label="Overhang depan"><DragNumber value={ct.overhang} min={0} max={60} onChange={(v, c) => { if (c) s.setCountertop({ overhang: v }); }} /></Field>
               <Field label="Tinggi backsplash"><DragNumber value={ct.backsplashAuto ? backsplashHeightOf(s.settings) : ct.backsplashHeight} min={0} max={700} disabled={ct.backsplashAuto} onChange={(v, c) => { if (c) s.setCountertop({ backsplashHeight: v }); }} /></Field>

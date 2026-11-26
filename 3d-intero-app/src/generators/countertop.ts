@@ -1,14 +1,15 @@
 // 3D Intero — Countertop kontinu per dinding + backsplash
 import * as THREE from 'three';
 import type { CountertopType, Item, ProjectSettings, Wall } from '../types';
-import { COUNTERTOP_TYPES } from '../lib/constants';
+import { COUNTERTOP_TYPES, countertopSwatch } from '../lib/constants';
 import { type MatCache, box, marbleTexture, speckleTexture, tileTexture, woodTexture } from './common';
 import { offsetOnWall, placeOnWall, rowOf } from '../engine/walls';
 
-export function countertopMaterial(cache: MatCache, type: CountertopType): THREE.MeshStandardMaterial {
+export function countertopMaterial(cache: MatCache, type: CountertopType, color?: string | null): THREE.MeshStandardMaterial {
   const spec = COUNTERTOP_TYPES[type] ?? COUNTERTOP_TYPES.granit_hitam;
-  const map = spec.vein ? marbleTexture(spec.base, spec.vein) : spec.speckle ? speckleTexture(spec.base) : spec.wood ? woodTexture(spec.base) : null;
-  return cache.get(map ? '#FFFFFF' : spec.base, { roughness: spec.roughness, metalness: spec.metalness, map });
+  const base = countertopSwatch(type, color);
+  const map = spec.vein ? marbleTexture(base, spec.vein) : spec.speckle ? speckleTexture(base) : spec.wood ? woodTexture(base) : null;
+  return cache.get(map ? '#FFFFFF' : base, { roughness: spec.roughness, metalness: spec.metalness, map });
 }
 export function backsplashMaterial(cache: MatCache, color: string) {
   return cache.get('#FFFFFF', { roughness: 0.35, metalness: 0.02, map: tileTexture(color) });
@@ -48,7 +49,7 @@ export function genCountertopRun(run: CountertopRun, settings: ProjectSettings, 
   const g = new THREE.Group();
   const p = placeOnWall(run.wall, run.start, L, depth);
   g.position.set(p.x, 0, p.z); g.rotation.y = (p.rotationY * Math.PI) / 180;
-  const slab = box(L, ct.thickness, depth, countertopMaterial(cache, ct.type), 0, settings.baseHeight + ct.thickness / 2, 0);
+  const slab = box(L, ct.thickness, depth, countertopMaterial(cache, ct.type, ct.color), 0, settings.baseHeight + ct.thickness / 2, 0);
   slab.userData.isCountertop = true; g.add(slab);
   // tepi depan sedikit lebih gelap (edge profile)
   if (bsH > 0) {

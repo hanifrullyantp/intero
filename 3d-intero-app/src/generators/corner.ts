@@ -124,7 +124,7 @@ export function genCorner(item: Item, ctx: GenCtx): Built {
   // Countertop L flat + backsplash (corner base)
   if (!isWall) {
     const ct = ctx.settings.countertop;
-    const slab = lPlate(lShape(legA, legB, D + ct.overhang), ct.thickness, H, countertopMaterial(ctx.cache, ct.type));
+    const slab = lPlate(lShape(legA, legB, D + ct.overhang), ct.thickness, H, countertopMaterial(ctx.cache, ct.type, ct.color));
     slab.userData.isCountertop = true; c.add(slab);
     const bsH = !ct.backsplash ? 0 : ct.backsplashAuto ? Math.max(100, ctx.settings.baseHeight + ctx.settings.wallGap - H - ct.thickness) : ct.backsplashHeight;
     if (bsH > 0) {

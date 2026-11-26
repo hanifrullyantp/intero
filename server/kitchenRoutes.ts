@@ -43,8 +43,17 @@ export function registerKitchenRoutes(app: Express) {
   app.get("/api/3d/projects", async (req, res) => {
     const id = userId(req);
     if (!id) { res.status(401).json({ error: "Masuk dulu untuk memakai proyek akun" }); return; }
-    try { send(res, await handleList(store(), id)); }
-    catch (error) { res.status(500).json({ error: (error as Error).message || "Gagal memuat daftar" }); }
+    const projectId = typeof req.query.id === "string" ? req.query.id : "";
+    try { send(res, projectId ? await handleRead(store(), id, projectId) : await handleList(store(), id)); }
+    catch (error) { res.status(500).json({ error: (error as Error).message || "Gagal memuat proyek" }); }
+  });
+  app.delete("/api/3d/projects", async (req, res) => {
+    const id = userId(req);
+    if (!id) { res.status(401).json({ error: "Masuk dulu untuk memakai proyek akun" }); return; }
+    const projectId = typeof req.query.id === "string" ? req.query.id : "";
+    if (!projectId) { res.status(404).json({ error: "Proyek tidak ditemukan" }); return; }
+    try { send(res, await handleDelete(store(), id, projectId)); }
+    catch (error) { res.status(500).json({ error: (error as Error).message || "Gagal menghapus" }); }
   });
   app.post("/api/3d/projects", async (req, res) => {
     const id = userId(req);

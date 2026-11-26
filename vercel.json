@@ -22,6 +22,8 @@
     }
   ],
   "rewrites": [
+    { "source": "/api/3d/projects/:id", "destination": "/api/3d/projects?id=:id" },
+    { "source": "/api/instant3d/shares/:id", "destination": "/api/instant3d/shares?id=:id" },
     {
       "source": "/assets/(.*)",
       "has": [{ "type": "host", "value": "3d.intero.id" }],

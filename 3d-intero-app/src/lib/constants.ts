@@ -47,6 +47,11 @@ export const COUNTERTOP_TYPES: Record<CountertopType, { name: string; base: stri
   hpl: { name: 'HPL', base: '#D9D5CE', vein: null, roughness: 0.5, metalness: 0.0 },
 };
 
+/** Warna yang tampil di top table: pilihan user, atau warna bawaan jenis. */
+export function countertopSwatch(type: CountertopType, color?: string | null): string {
+  return color || COUNTERTOP_TYPES[type]?.base || COUNTERTOP_TYPES.granit_hitam.base;
+}
+
 export const ACCESSORIES: Record<Accessory, string> = {
   shelf: 'Rak biasa',
   dish_rack: 'Rak Piring Tarik 2-tier',

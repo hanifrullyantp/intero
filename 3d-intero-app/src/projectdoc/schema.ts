@@ -192,6 +192,7 @@ export const countertopSchema = z.object({
   backsplashOtomatis: z.boolean(),
   tinggiBacksplashCm: z.number().nonnegative(),
   warnaBacksplash: z.string().min(1),
+  warna: z.string().min(1).nullable().optional(),
 });
 
 export const projectDocSchema = z.object({

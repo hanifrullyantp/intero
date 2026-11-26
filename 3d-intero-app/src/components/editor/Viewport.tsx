@@ -7,6 +7,7 @@ import { SceneController } from '../../three/SceneController';
 import { useStore } from '../../store';
 import type { V3 } from '../../types';
 import { toast } from '../ui';
+import { countertopSwatch } from '../../lib/constants';
 import { computeDimLines } from '../../dimensions/compute';
 import { buildFrame } from '../../production/frame';
 import { buildFrameGroup } from '../../production/frame3d';
@@ -290,13 +291,26 @@ export function Viewport() {
       }
       case 'zoom': ctl.zoom(e.altKey ? 0.75 : 1.35); break;
       case 'paint': {
-        if (readOnly || !item) return;
+        if (readOnly) return;
+        if (ctl.hitsCountertop(e.clientX, e.clientY)) {
+          s.setCountertop({ color: s.paintColor });
+          toast(`Warna top table diubah ke ${s.paintColor}`, 'success');
+          break;
+        }
+        if (!item) return;
         s.patchItem(item.id, { materials: { doorColor: s.paintColor, doorMaterial: s.paintMaterial } });
         toast(`Material ${s.paintMaterial} ${s.paintColor} diterapkan ke ${item.name}`, 'success');
         break;
       }
       case 'eyedropper': {
-        if (readOnly || !item) return;
+        if (readOnly) return;
+        if (ctl.hitsCountertop(e.clientX, e.clientY)) {
+          const hex = countertopSwatch(s.settings.countertop.type, s.settings.countertop.color);
+          s.ui({ paintColor: hex, tool: 'paint' });
+          toast(`Warna top table ${hex} diambil — tool Paint aktif`, 'success');
+          break;
+        }
+        if (!item) return;
         s.ui({ paintColor: item.materials.doorColor, paintMaterial: item.materials.doorMaterial, tool: 'paint' });
         toast(`Warna ${item.materials.doorColor} (${item.materials.doorMaterial}) diambil — tool Paint aktif`, 'success');
         break;

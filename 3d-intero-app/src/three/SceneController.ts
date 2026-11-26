@@ -604,6 +604,14 @@ export class SceneController {
     return r;
   }
   raycastItem(clientX: number, clientY: number): { id: string; point: V3 } | null { return this.withPickCamera(() => this.raycastItemInner(clientX, clientY)); }
+  hitsCountertop(clientX: number, clientY: number): boolean {
+    return this.withPickCamera(() => {
+      this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+      const targets: THREE.Object3D[] = [this.ctGroup, ...[...this.built.values()].filter((e) => e.group.visible).map((e) => e.group)];
+      const hits = this.raycaster.intersectObjects(targets, true);
+      return hits.length > 0 && !!hits[0].object.userData.isCountertop;
+    });
+  }
   raycastPoint(clientX: number, clientY: number): V3 | null { return this.withPickCamera(() => this.raycastPointInner(clientX, clientY)); }
   private raycastItemInner(clientX: number, clientY: number): { id: string; point: V3 } | null {
     this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);

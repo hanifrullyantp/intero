@@ -146,6 +146,8 @@ export interface Item {
 
 export interface CountertopSettings {
   type: CountertopType;
+  /** Warna permukaan. Kosong = warna bawaan jenis (granit, marmer, dll). */
+  color?: string | null;
   thickness: number;
   overhang: number;
   backsplash: boolean;

@@ -1,7 +1,8 @@
 // 3D Intero — Island, Meja Bar, Komponen Kustom + dispatcher buildItem + room (lantai & dinding)
 import * as THREE from 'three';
 import type { CustomShape, Item, Wall } from '../types';
-import { type Animatable, type Built, GAP, T, box, boxMin, cyl, floorTexture, handleSpecFrom, makeCarcass, makeDoor, makeToeKick, matsFor, mesh, sphere, type MatCache } from './common';
+import { type Animatable, type Built, GAP, T, box, boxMin, cyl, floorTexture, handleSpecFrom, makeCarcass, makeDoor, makeToeKick, matsFor, mesh, sphere, woodTexture, type MatCache } from './common';
+import { wpcSlatCenters } from './bar-front';
 import { type GenCtx, addLed, genBase, genTall, genWall } from './cabinets';
 import { genCorner } from './corner';
 import { genElectronic, genFridge, genHood } from './appliances';
@@ -53,7 +54,7 @@ export function genIsland(item: Item, ctx: GenCtx): Built {
   else g.add(boxMin(w - 2 * T, bodyH, T, m.door, -w / 2 + T, tk, -d / 2)); // panel belakang untuk area kaki
   const kneeOver = stools > 0 ? 250 : 0;
   const slabD = d + 2 * ct.overhang + kneeOver;
-  const slab = box(w + 2 * ct.overhang, ct.thickness, slabD, countertopMaterial(ctx.cache, ct.type), 0, h + ct.thickness / 2, -kneeOver / 2);
+  const slab = box(w + 2 * ct.overhang, ct.thickness, slabD, countertopMaterial(ctx.cache, ct.type, ct.color), 0, h + ct.thickness / 2, -kneeOver / 2);
   slab.userData.isCountertop = true; g.add(slab);
   for (let i = 0; i < stools; i++) {
     const x = stools === 1 ? 0 : -w / 2 + (w / (stools + 1)) * (i + 1);
@@ -73,16 +74,37 @@ export function genBar(item: Item, ctx: GenCtx): Built {
   const ct = ctx.settings.countertop;
   const supportD = d - overhang;
   const tk = ctx.settings.toeKick;
-  const sz = -d / 2 + supportD / 2;
-  // Penopang (panel kabinet) + toe kick
+  const stone = countertopMaterial(ctx.cache, ct.type, ct.color);
+  const frontZ = -d / 2 + supportD;
+  // Penopang (panel kabinet) + toe kick. Sisi kiri-kanan ditutup granit sampai ujung overhang.
   const tkm = boxMin(w, tk, supportD - 50, m.toe, -w / 2, 0, -d / 2); g.add(tkm);
-  g.add(boxMin(T, h - 40 - tk, supportD, m.side, -w / 2, tk, -d / 2));
-  g.add(boxMin(T, h - 40 - tk, supportD, m.side, w / 2 - T, tk, -d / 2));
-  g.add(boxMin(w - 2 * T, h - 40 - tk, T, m.door, -w / 2 + T, tk, sz + supportD / 2 - T));
-  g.add(boxMin(w - 2 * T, h - 40 - tk, T, m.door, -w / 2 + T, tk, -d / 2));
+  g.add(boxMin(w - 2 * T, h - 40 - tk, T, m.body, -w / 2 + T, tk, -d / 2));
   g.add(boxMin(w - 2 * T, T, supportD, m.body, -w / 2 + T, h - 40 - T, -d / 2));
+  const cheekT = 20;
+  const cheekH = h - 40;
+  const cheekD = d + ct.overhang;
+  const cheekZ = ct.overhang / 2;
+  const leftX = -(w / 2 + ct.overhang) + cheekT / 2;
+  for (const x of [leftX, -leftX]) {
+    const cheek = box(cheekT, cheekH, cheekD, stone, x, cheekH / 2, cheekZ);
+    cheek.userData.isCountertop = true; g.add(cheek);
+  }
+  // Depan (hadap stool): kisi kayu WPC di depan panel gelap.
+  const recess = boxMin(w - 2 * T, h - 40 - tk, T, ctx.cache.get('#2A2622', { roughness: 0.85 }), -w / 2 + T, tk, frontZ - T - 14);
+  g.add(recess);
+  const wpc = ctx.cache.get('#FFFFFF', { roughness: 0.55, metalness: 0, map: woodTexture('#A67C52') });
+  const slatW = 28;
+  const slatD = 18;
+  const slatH = Math.max(120, h - 40 - tk - 56);
+  const slatY = tk + 28 + slatH / 2;
+  const slatZ = frontZ + slatD / 2;
+  for (const x of wpcSlatCenters(w - 48, slatW, 22)) {
+    g.add(box(slatW, slatH, slatD, wpc, x, slatY, slatZ));
+  }
+  g.add(box(w - 48, 22, slatD, wpc, 0, tk + 28 + 11, slatZ));
+  g.add(box(w - 48, 22, slatD, wpc, 0, tk + 28 + slatH - 11, slatZ));
   // Countertop tinggi dengan overhang depan
-  const slab = box(w + 2 * ct.overhang, 40, d + ct.overhang, countertopMaterial(ctx.cache, ct.type), 0, h - 20, ct.overhang / 2);
+  const slab = box(w + 2 * ct.overhang, 40, d + ct.overhang, stone, 0, h - 20, ct.overhang / 2);
   slab.userData.isCountertop = true; g.add(slab);
   // Foot rest pipa stainless Ø25 di bawah overhang
   if (cfg.footRest !== false) {

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { AlertTriangle, Eye, EyeOff, Info, Lock, Unlock, Trash2, Focus, X, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignEndHorizontal, AlignVerticalDistributeCenter, AlignHorizontalDistributeCenter } from 'lucide-react';
 import { useStore, type AlignMode, type ItemPatch } from '../../store';
 import type { Accessory, CountertopType, DoorMaterial, FridgeType, HandlePosition, HandleType, Item, LedTemp, Slot1, Slot2 } from '../../types';
-import { ACCESSORIES, COUNTERTOP_TYPES, ELECTRONIC_PRESETS, HANDLE_TYPES, LED_TEMPS, SLOT1_OPTIONS, SLOT2_OPTIONS, TYPE_LABELS } from '../../lib/constants';
+import { ACCESSORIES, COUNTERTOP_TYPES, ELECTRONIC_PRESETS, HANDLE_TYPES, LED_TEMPS, SLOT1_OPTIONS, SLOT2_OPTIONS, TYPE_LABELS, countertopSwatch } from '../../lib/constants';
 import { ColorPicker, DragNumber, Field, Section, Select, Toggle } from '../ui';
 import { contrastRatio, timeAgo } from '../../lib/utils';
 import { validateItem } from '../../engine/walls';
@@ -123,7 +123,8 @@ export function PropertiesPanel({ embedded }: { embedded?: boolean }) {
         </Section>
         {CT_TYPES.has(it.type) && !simple && (
           <Section title="Countertop" defaultOpen={false}>
-            <Field label="Jenis" inline><Select value={s.settings.countertop.type} onChange={(v) => s.setCountertop({ type: v as CountertopType })} options={(Object.keys(COUNTERTOP_TYPES) as CountertopType[]).map((k) => ({ value: k, label: COUNTERTOP_TYPES[k].name }))} /></Field>
+            <Field label="Jenis" inline><Select value={s.settings.countertop.type} onChange={(v) => s.setCountertop({ type: v as CountertopType, color: null })} options={(Object.keys(COUNTERTOP_TYPES) as CountertopType[]).map((k) => ({ value: k, label: COUNTERTOP_TYPES[k].name }))} /></Field>
+            <ColorPicker label="Warna top table" value={countertopSwatch(s.settings.countertop.type, s.settings.countertop.color)} onChange={(hex, c) => { if (c) s.setCountertop({ color: hex }); }} />
             <Field label="Tebal" inline><DragNumber value={s.settings.countertop.thickness} min={12} max={60} onChange={(v, c) => { if (c) s.setCountertop({ thickness: v }); }} /></Field>
             <Field label="Overhang" inline><DragNumber value={s.settings.countertop.overhang} min={0} max={80} onChange={(v, c) => { if (c) s.setCountertop({ overhang: v }); }} /></Field>
             <Toggle label="Backsplash" checked={s.settings.countertop.backsplash} onChange={(v) => s.setCountertop({ backsplash: v })} />
@@ -261,6 +262,7 @@ function ConfigSection({ item: it, ids, doorCount }: { item: Item; ids: string[]
       <Field label="Overhang" inline><Num ids={ids} value={cfg.barOverhang ?? 300} min={150} max={450} patch={(v) => ({ config: { barOverhang: v } })} /></Field>
       <Toggle tour="bar-footrest" label="Foot rest pipa stainless Ø25" checked={cfg.footRest !== false} onChange={(v) => p({ footRest: v })} />
       <Field label="Stools" inline tour="island-stools"><Select value={String(cfg.stools ?? 0)} onChange={(v) => p({ stools: +v })} options={[0, 1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: n ? `${n} stool` : 'Tanpa stool' }))} /></Field>
+      <p className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>Sisi kiri dan kanan tertutup granit. Muka yang menghadap stool memakai aksen kisi kayu WPC.</p>
     </>);
     if (t === 'dishwasher') return <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>Panel depan drop-down dengan strip kontrol LED. Pintu terbuka 85° saat Open Mode.</p>;
     return <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>Komponen kustom: {cfg.customShapes?.length ?? 0} shape.</p>;
@@ -315,7 +317,8 @@ function GeneralProps({ embedded, header }: { embedded?: boolean; header: (t: st
           <p className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>Puncak kabinet atas = {Math.round(s.settings.globalCabinetHeight / 10)} cm. Dasar kabinet atas = puncak backsplash. Base tetap {Math.round(s.settings.baseHeight / 10)} cm.</p>
         </Section>
         <Section title="Countertop & Backsplash">
-          <Field label="Jenis" inline tour="countertop-type"><Select value={ct.type} onChange={(v) => s.setCountertop({ type: v as CountertopType })} options={(Object.keys(COUNTERTOP_TYPES) as CountertopType[]).map((k) => ({ value: k, label: COUNTERTOP_TYPES[k].name }))} /></Field>
+          <Field label="Jenis" inline tour="countertop-type"><Select value={ct.type} onChange={(v) => s.setCountertop({ type: v as CountertopType, color: null })} options={(Object.keys(COUNTERTOP_TYPES) as CountertopType[]).map((k) => ({ value: k, label: COUNTERTOP_TYPES[k].name }))} /></Field>
+          <ColorPicker label="Warna top table" value={countertopSwatch(ct.type, ct.color)} onChange={(hex, c) => { if (c) s.setCountertop({ color: hex }); }} />
           <Field label="Tebal" inline><DragNumber value={ct.thickness} min={12} max={60} onChange={(v, c) => { if (c) s.setCountertop({ thickness: v }); }} /></Field>
           <Field label="Overhang" inline><DragNumber value={ct.overhang} min={0} max={80} onChange={(v, c) => { if (c) s.setCountertop({ overhang: v }); }} /></Field>
           <Toggle label="Backsplash subway tile" checked={ct.backsplash} onChange={(v) => s.setCountertop({ backsplash: v })} />

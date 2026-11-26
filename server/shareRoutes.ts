@@ -64,7 +64,39 @@ function send(res: Response, result: { status: number; body: Record<string, unkn
 }
 
 export function registerShareRoutes(app: Express) {
+  app.get("/api/instant3d/shares", async (req, res) => {
+    const id = typeof req.query.id === "string" ? req.query.id : "";
+    if (!id) { res.status(400).json({ error: "Tautan tidak valid" }); return; }
+    try {
+      const result = await handleShareRead(repo(), projects(), id);
+      if (result.status === 404) {
+        const row = await repo().get(id);
+        if (row) { res.json({ name: row.name, payload: row.payload }); return; }
+      }
+      send(res, result);
+    } catch (error) {
+      res.status(500).json({ error: (error as Error).message || "Failed to load share" });
+    }
+  });
+
+  app.patch("/api/instant3d/shares", async (req, res) => {
+    const id = typeof req.query.id === "string" ? req.query.id : "";
+    try {
+      send(res, await handleShareUpdate({ repo: repo(), projects: projects(), id, project: req.body?.project }));
+    } catch (error) {
+      res.status(500).json({ error: (error as Error).message || "Failed to update share" });
+    }
+  });
+
   app.post("/api/instant3d/shares", async (req, res) => {
+    if (typeof req.body?.id === "string" && req.body?.project && !req.body?.mode) {
+      try {
+        send(res, await handleShareUpdate({ repo: repo(), projects: projects(), id: req.body.id, project: req.body.project }));
+      } catch (error) {
+        res.status(500).json({ error: (error as Error).message || "Failed to update share" });
+      }
+      return;
+    }
     const project = req.body?.project;
     if (!project || typeof project !== "object") {
       res.status(400).json({ error: "Missing project" });

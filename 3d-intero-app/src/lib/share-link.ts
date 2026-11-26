@@ -101,10 +101,10 @@ export async function updateProjectShare(id: string, data: ProjectData): Promise
   const project = slimProject(data);
   let res: Response;
   try {
-    res = await fetch(`/api/instant3d/shares/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
+    res = await fetch('/api/instant3d/shares', {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project }),
+      body: JSON.stringify({ id, project }),
     });
   } catch {
     throw new Error('Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.');
