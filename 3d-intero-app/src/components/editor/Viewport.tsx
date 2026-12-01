@@ -11,6 +11,13 @@ import { countertopSwatch } from '../../lib/constants';
 import { computeDimLines } from '../../dimensions/compute';
 import { buildFrame } from '../../production/frame';
 import { buildFrameGroup } from '../../production/frame3d';
+import {
+  drawRoomRect,
+  placeOpeningOnNearestWall,
+  polygonBBox2D,
+  resizeRoomRect,
+  splitOrDrawWall,
+} from '../../architecture/geometry';
 
 export const sceneRef: { current: SceneController | null } = { current: null };
 
@@ -28,6 +35,8 @@ export function Viewport() {
   const [box, setBox] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const [webglError, setWebglError] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const [drawStartPt, setDrawStartPt] = useState<{ x: number; z: number } | null>(null);
+  const [precInput, setPrecInput] = useState('');
   const measurePts = useRef<V3[]>([]);
   const down = useRef<{ x: number; y: number; t: number; shift: boolean; boxSel: boolean; pointerType: string; gizmo: boolean } | null>(null);
   const lastMove = useRef(0);
@@ -67,6 +76,17 @@ export function Viewport() {
     ctl.setLightsOn(s0.lightsOn);
     if (s0.openIds.length) ctl.setOpenItems(s0.openIds, true);
     if (s0.items.length) ctl.resetView();
+    if (s0.designDomain === 'architecture' && s0.houseScene) {
+      ctl.syncArchitecture(s0.houseScene, {
+        activeLevel: s0.activeLevel,
+        roofMode: s0.roofMode,
+        soloActiveLevel: s0.soloLevel,
+        sectionCut: s0.sectionCut,
+        openIds: s0.openArchIds,
+        selectedIds: s0.selectedArchIds,
+      });
+      ctl.fitArchitectureCamera();
+    }
 
     const refreshDims = () => {
       const s = st();
@@ -155,6 +175,28 @@ export function Viewport() {
         }
       } else if (s.appMode === 'production' && s.prodTab === 'rangka' && (s.items !== p.items || s.walls !== p.walls || s.settings !== p.settings || s.selectedIds !== p.selectedIds || s.frameLabelMode !== p.frameLabelMode || s.frameLabelScale !== p.frameLabelScale || s.frameHideBlocks !== p.frameHideBlocks || s.frameHideDoors !== p.frameHideDoors)) {
         syncFrame();
+      }
+      if (
+        s.designDomain !== p.designDomain ||
+        s.houseScene !== p.houseScene ||
+        s.activeLevel !== p.activeLevel ||
+        s.roofMode !== p.roofMode ||
+        s.soloLevel !== p.soloLevel ||
+        s.sectionCut !== p.sectionCut ||
+        s.openArchIds !== p.openArchIds ||
+        s.selectedArchIds !== p.selectedArchIds
+      ) {
+        ctl.syncArchitecture(s.designDomain === 'architecture' ? s.houseScene : null, {
+          activeLevel: s.activeLevel,
+          roofMode: s.roofMode,
+          soloActiveLevel: s.soloLevel,
+          sectionCut: s.sectionCut,
+          openIds: s.openArchIds,
+          selectedIds: s.selectedArchIds,
+        });
+        if (s.designDomain === 'architecture' && s.designDomain !== p.designDomain && s.houseScene) {
+          ctl.fitArchitectureCamera();
+        }
       }
     });
     const ro = new ResizeObserver(() => ctl.resize());
@@ -258,6 +300,65 @@ export function Viewport() {
     }
     const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6;
     if (moved || d.gizmo) return;
+    if (s.designDomain === 'architecture' && s.houseScene) {
+      const readOnlyArch = s.shareMode === 'view' || s.froyekSession.readOnly;
+      const lv = s.houseScene.levels.find((l) => l.index === s.activeLevel) ?? s.houseScene.levels[0];
+      const elevM = lv?.elevationM ?? 0;
+      const hitArch = ctl.raycastArch(e.clientX, e.clientY);
+      if (s.archTool === 'select' || s.archTool === 'move') {
+        s.setArchSelection(hitArch ? [hitArch.id] : []);
+        return;
+      }
+      if (readOnlyArch) return;
+      if (s.archTool === 'draw_wall' || s.archTool === 'draw_room') {
+        const pt = ctl.raycastArchPlaneM(e.clientX, e.clientY, elevM);
+        if (!pt) return;
+        if (!drawStartPt) {
+          setDrawStartPt(pt);
+          toast(
+            s.archTool === 'draw_wall'
+              ? 'Klik titik akhir dinding (atau ketik panjang meter di kanan bawah)'
+              : 'Klik sudut berlawanan ruang (atau ketik WxD di kanan bawah)',
+            'info',
+          );
+        } else {
+          if (s.archTool === 'draw_wall') {
+            s.updateHouseScene((prev) => splitOrDrawWall(prev, s.activeLevel, drawStartPt, pt));
+            toast('Dinding ditambahkan', 'success');
+          } else {
+            s.updateHouseScene((prev) => drawRoomRect(prev, s.activeLevel, drawStartPt, pt));
+            toast('Ruangan baru dibuat', 'success');
+          }
+          setDrawStartPt(null);
+        }
+        return;
+      }
+      if (s.archTool === 'place_door' || s.archTool === 'place_window') {
+        const pt = ctl.raycastArchPlaneM(e.clientX, e.clientY, elevM);
+        if (!pt) return;
+        const kind = s.archTool === 'place_door' ? 'pintu' : 'jendela';
+        s.updateHouseScene((prev) => placeOpeningOnNearestWall(prev, s.activeLevel, pt, kind));
+        toast(kind === 'pintu' ? 'Pintu dipasang ke dinding terdekat' : 'Jendela dipasang ke dinding terdekat', 'success');
+        return;
+      }
+      if (s.archTool === 'paint') {
+        if (hitArch && hitArch.kind === 'room') {
+          const order = ['keramik', 'granit', 'parket_kayu', 'beton_ekspos', 'batu_alam'] as const;
+          s.updateHouseScene((prev) => ({
+            ...prev,
+            meta: { ...prev.meta, updatedAt: new Date().toISOString(), revision: prev.meta.revision + 1 },
+            rooms: prev.rooms.map((r) => {
+              if (r.id !== hitArch.id) return r;
+              const nextMat = order[(order.indexOf(r.floorMaterial) + 1) % order.length];
+              return { ...r, floorMaterial: nextMat };
+            }),
+          }));
+          toast('Material lantai ruang diganti', 'success');
+        }
+        return;
+      }
+      return;
+    }
     const hit = ctl.raycastItem(e.clientX, e.clientY);
     const item = hit ? s.items.find((i) => i.id === hit.id) : undefined;
     if (s.pickingPin) {
@@ -333,6 +434,17 @@ export function Viewport() {
   };
   const onDoubleClick = (e: React.MouseEvent) => {
     const ctl = sceneRef.current; if (!ctl) return;
+    const st = useStore.getState();
+    if (st.designDomain === 'architecture' && st.houseScene) {
+      const hitArch = ctl.raycastArch(e.clientX, e.clientY);
+      if (hitArch) {
+        st.setArchSelection([hitArch.id]);
+        if (hitArch.kind === 'opening') {
+          st.toggleArchDoor(hitArch.id);
+        }
+      }
+      return;
+    }
     const hit = ctl.raycastItem(e.clientX, e.clientY);
     if (hit) { useStore.getState().setSelection([hit.id]); ctl.focus([hit.id]); }
   };
@@ -345,9 +457,91 @@ export function Viewport() {
 
   const split = useStore((s) => s.viewMode === 'top' && s.topSubMode === 'split');
   const tool = useStore((s) => s.tool);
+  const archActive = useStore((s) => s.designDomain === 'architecture' && Boolean(s.houseScene));
+  const archTool = useStore((s) => s.archTool);
+  const archScene = useStore((s) => s.houseScene);
+  const activeLevel = useStore((s) => s.activeLevel);
+  const selectedArchIds = useStore((s) => s.selectedArchIds);
+  const selectedArchRoom = archActive && archScene
+    ? archScene.rooms.find((r) => selectedArchIds.includes(r.id)) ?? null
+    : null;
+
+  useEffect(() => {
+    if (!drawStartPt) return;
+    const onEsc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setDrawStartPt(null); };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [drawStartPt]);
+
+  const applyPrecisionInput = (ev: React.FormEvent) => {
+    ev.preventDefault();
+    const raw = precInput.trim().replace(/,/g, '.');
+    if (!raw || !archScene) return;
+    const pair = raw.match(/^(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)$/i);
+    if (pair) {
+      const wM = Math.max(1, Math.min(20, parseFloat(pair[1])));
+      const dM = Math.max(1, Math.min(20, parseFloat(pair[2])));
+      if (drawStartPt && archTool === 'draw_room') {
+        useStore.getState().updateHouseScene((prev) =>
+          drawRoomRect(prev, activeLevel, drawStartPt, { x: drawStartPt.x + wM, z: drawStartPt.z + dM }),
+        );
+        setDrawStartPt(null);
+        setPrecInput('');
+        toast(`Ruang ${wM}×${dM} m dibuat`, 'success');
+        return;
+      }
+      if (selectedArchRoom) {
+        useStore.getState().updateHouseScene((prev) => resizeRoomRect(prev, selectedArchRoom.id, wM, dM));
+        setPrecInput('');
+        toast(`${selectedArchRoom.name} diubah menjadi ${wM}×${dM} m`, 'success');
+        return;
+      }
+    }
+    const single = parseFloat(raw);
+    if (Number.isFinite(single) && single >= 0.4 && drawStartPt && archTool === 'draw_wall') {
+      const len = Math.min(30, single);
+      useStore.getState().updateHouseScene((prev) =>
+        splitOrDrawWall(prev, activeLevel, drawStartPt, { x: drawStartPt.x + len, z: drawStartPt.z }),
+      );
+      setDrawStartPt(null);
+      setPrecInput('');
+      toast(`Dinding ${len} m ditambahkan`, 'success');
+    }
+  };
+
   return (
     <div ref={hostRef} className={`absolute inset-0 overflow-hidden tool-${tool}`} style={{ background: 'var(--bg-canvas)', touchAction: 'none' }}>
       <canvas ref={canvasRef} className="block w-full h-full outline-none" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { down.current = null; setBox(null); }} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} />
+      {archActive && (drawStartPt || archTool === 'draw_wall' || archTool === 'draw_room' || selectedArchRoom) && (
+        <form
+          onSubmit={applyPrecisionInput}
+          className="fixed bottom-12 right-4 z-30 flex items-center gap-2 px-3 py-1.5 rounded-xl shadow-lg text-[11.5px]"
+          style={{ background: 'var(--bg-panel)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
+        >
+          <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
+            {selectedArchRoom
+              ? `${selectedArchRoom.name} (${polygonBBox2D(selectedArchRoom.polygon).w.toFixed(1)}×${polygonBBox2D(selectedArchRoom.polygon).d.toFixed(1)}m)`
+              : drawStartPt
+                ? 'Titik 1 terkunci'
+                : archTool === 'draw_wall'
+                  ? 'Mode Dinding'
+                  : 'Mode Ruang'}
+          </span>
+          <input
+            className="inp"
+            style={{ width: 96, height: 26, fontSize: 11.5 }}
+            placeholder={archTool === 'draw_wall' ? 'mis: 4.2' : 'mis: 3.5x4'}
+            value={precInput}
+            onChange={(e) => setPrecInput(e.target.value)}
+          />
+          <button type="submit" className="btn btn-sm btn-primary" style={{ height: 26 }}>Enter</button>
+          {drawStartPt && (
+            <button type="button" className="btn btn-sm btn-ghost" style={{ height: 26 }} onClick={() => setDrawStartPt(null)}>
+              Batal
+            </button>
+          )}
+        </form>
+      )}
       {webglError && <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-[14px]" style={{ background: 'var(--bg-main)', color: 'var(--text-secondary)' }}>Tampilan 3D tidak dapat dimulai di browser ini. Muat ulang halaman, atau buka di Chrome / Safari versi baru.</div>}
       {split && (<><span className="view-split-label" style={{ top: 12 }}>Wall Plan (kabinet atas)</span><span className="view-split-label" style={{ top: 'calc(50% + 8px)' }}>Base Plan (kabinet bawah)</span><div className="absolute left-0 right-0 pointer-events-none" style={{ top: '50%', height: 2, background: 'var(--brand-primary)', opacity: 0.6 }} /></>)}
       {box && <div className="fixed pointer-events-none border-2 rounded" style={{ left: Math.min(box.x1, box.x2), top: Math.min(box.y1, box.y2), width: Math.abs(box.x2 - box.x1), height: Math.abs(box.y2 - box.y1), borderColor: 'var(--brand-primary)', background: 'rgba(27,157,107,0.12)', zIndex: 50 }} />}

@@ -5,6 +5,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import type { DimensionLine, Item, ProjectSettings, RowKind, ToolId, TopSubMode, V3, ViewMode, Wall } from '../types';
+import type { HouseSceneV1 } from '../architecture/contract';
+import { buildHouseArchitectureGroup, type BuiltArchScene } from '../architecture/meshes';
+import { computeSectionPlane, exportSceneGlb } from '../architecture/sectionAndExport';
 import { MatCache, makeLabel, makeDimLabel, setGroupOpacity } from '../generators/common';
 import { buildItem, buildRoom, type GenCtx } from '../generators';
 import { computeCountertopRuns, genCountertopRun } from '../generators/countertop';
@@ -54,6 +57,11 @@ export class SceneController {
   readonly isMobile: boolean;
 
   private built = new Map<string, BuiltEntry>();
+  private archGroup = new THREE.Group();
+  private builtArch: BuiltArchScene | null = null;
+  private archKey = '';
+  private archCenterM = { x: 0, z: 0 };
+  private archRadiusM = 6;
   private sharedCache = new MatCache();
   private roomGroup: THREE.Group | null = null;
   private ctGroup = new THREE.Group();
@@ -111,13 +119,14 @@ export class SceneController {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isMobile ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.localClippingEnabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene.background = new THREE.Color('#FAFBFC');
     this.root.scale.setScalar(S);
     this.scene.add(this.root);
-    this.root.add(this.ctGroup, this.measureGroup, this.dimGroup, this.previewGroup, this.peopleGroup, this.dimOverlay, this.pinGroup);
+    this.root.add(this.ctGroup, this.measureGroup, this.dimGroup, this.previewGroup, this.peopleGroup, this.dimOverlay, this.pinGroup, this.archGroup);
 
     this.camP = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
     this.camP.position.set(3, 2.5, 4);
@@ -569,6 +578,7 @@ export class SceneController {
     else { this.camO.position.copy(center.clone().add(dir.normalize().multiplyScalar(30))); gsap.to(this.camO, { zoom: Math.max(1, (this.orthoHalf * 2) / (size * 1.6)), duration: 0.5, onUpdate: () => this.camO.updateProjectionMatrix() }); }
   }
   resetView() {
+    if (this.builtArch) { this.fitArchitectureCamera(); return; }
     const c = roomCenter(this.walls);
     if (this.viewMode === 'perspective') {
       gsap.to(this.camP.position, { x: c.x * S + 3.2, y: 2.4, z: c.z * S + 4.2, duration: 0.7, ease: 'power3.inOut' });
@@ -626,7 +636,8 @@ export class SceneController {
   private raycastPointInner(clientX: number, clientY: number): V3 | null {
     this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
     const targets: THREE.Object3D[] = [...this.built.values()].filter((e) => e.group.visible).map((e) => e.group);
-    if (this.roomGroup) targets.push(this.roomGroup);
+    if (this.archGroup.children.length) targets.push(this.archGroup);
+    if (this.roomGroup && this.roomGroup.visible) targets.push(this.roomGroup);
     targets.push(this.ctGroup);
     const hits = this.raycaster.intersectObjects(targets, true);
     if (hits.length) return { x: hits[0].point.x / S, y: hits[0].point.y / S, z: hits[0].point.z / S };
@@ -891,14 +902,131 @@ export class SceneController {
     this.loop();
   }
 
+  // ─── Arsitektur Rumah 3D ───
+  setInteriorRoomVisible(visible: boolean) {
+    this.roomVisible = visible;
+    if (this.roomGroup) this.roomGroup.visible = visible;
+    this.ctGroup.visible = visible;
+    for (const e of this.built.values()) e.group.visible = visible;
+  }
+
+  syncArchitecture(
+    sceneData: HouseSceneV1 | null,
+    opts: {
+      activeLevel?: number;
+      roofMode?: 'solid' | 'xray' | 'hidden';
+      openIds?: string[];
+      selectedIds?: string[];
+      soloActiveLevel?: boolean;
+      sectionCut?: { enabled: boolean; axis: 'y' | 'x' | 'z'; offsetM: number };
+    } = {},
+  ) {
+    if (!sceneData) {
+      this.archKey = '';
+      if (this.builtArch) {
+        this.archGroup.remove(this.builtArch.group);
+        this.builtArch.dispose();
+        this.builtArch = null;
+      }
+      this.setInteriorRoomVisible(true);
+      return;
+    }
+
+    this.setInteriorRoomVisible(false);
+    const key = JSON.stringify([sceneData.meta.revision, sceneData.rooms, sceneData.archWalls, sceneData.openings, sceneData.stairs, sceneData.roof, sceneData.facade, sceneData.furniture, opts]);
+    if (key === this.archKey) return;
+    const isFirst = !this.builtArch;
+    this.archKey = key;
+
+    if (this.builtArch) {
+      this.archGroup.remove(this.builtArch.group);
+      this.builtArch.dispose();
+      this.builtArch = null;
+    }
+
+    const planes = opts.sectionCut?.enabled
+      ? [computeSectionPlane(opts.sectionCut.axis, opts.sectionCut.offsetM, this.archCenterM)]
+      : [];
+
+    const built = buildHouseArchitectureGroup(sceneData, {
+      activeLevel: opts.activeLevel,
+      roofMode: opts.roofMode ?? 'solid',
+      openIds: opts.openIds ?? [],
+      selectedIds: opts.selectedIds ?? [],
+      soloActiveLevel: opts.soloActiveLevel,
+      clippingPlanes: planes,
+      showFurniture: true,
+    });
+    this.builtArch = built;
+    this.archCenterM = { x: built.centerMm.x * S, z: built.centerMm.z * S };
+    this.archRadiusM = built.radiusMm * S;
+    this.archGroup.add(built.group);
+    this.dirLight.target.position.set(this.archCenterM.x, 0, this.archCenterM.z);
+    this.dirLight.position.set(this.archCenterM.x + 12, 20, this.archCenterM.z + 14);
+    if (isFirst) this.fitArchitectureCamera();
+  }
+
+  fitArchitectureCamera() {
+    const cx = this.archCenterM.x;
+    const cz = this.archCenterM.z;
+    const d = Math.max(9, this.archRadiusM * 1.45);
+    this.camP.position.set(cx + d * 0.85, d * 0.72, cz + d * 0.95);
+    this.controls.target.set(cx, 1.4, cz);
+    this.controls.update();
+    if (this.viewMode !== 'perspective') {
+      this.orthoHalf = Math.max(5, this.archRadiusM * 0.9);
+      this.setOrthoAspect(this.aspect);
+      this.camO.position.set(cx, 30, cz);
+      this.controls.target.set(cx, 0, cz);
+      this.controls.update();
+    }
+  }
+
+  raycastArch(clientX: number, clientY: number): { id: string; kind: string; label: string; pointM: { x: number; y: number; z: number } } | null {
+    return this.withPickCamera(() => {
+      this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+      const hits = this.raycaster.intersectObjects([this.archGroup], true);
+      for (const h of hits) {
+        const id = h.object.userData.archId as string | undefined;
+        const kind = h.object.userData.archKind as string | undefined;
+        const label = h.object.userData.archLabel as string | undefined;
+        if (id && kind) {
+          return { id, kind, label: label ?? id, pointM: { x: h.point.x, y: h.point.y, z: h.point.z } };
+        }
+      }
+      return null;
+    });
+  }
+
+  raycastArchPlaneM(clientX: number, clientY: number, elevationM = 0): { x: number; z: number } | null {
+    return this.withPickCamera(() => {
+      this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -elevationM);
+      const out = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(plane, out)) {
+        return { x: Math.round(out.x * 10) / 10, z: Math.round(out.z * 10) / 10 };
+      }
+      return null;
+    });
+  }
+
   // ─── Export ───
   screenshot(type: 'png' | 'jpg' = 'png'): string {
     this.renderer.render(this.scene, this.camera);
     return type === 'png' ? this.renderer.domElement.toDataURL('image/png') : this.renderer.domElement.toDataURL('image/jpeg', 0.92);
   }
+  exportGLB(): Promise<ArrayBuffer> {
+    const tmp = new THREE.Group();
+    if (this.archGroup.children.length) tmp.add(this.archGroup.clone(true));
+    for (const e of this.built.values()) tmp.add(e.group.clone(true));
+    tmp.scale.setScalar(S);
+    tmp.updateMatrixWorld(true);
+    return exportSceneGlb(tmp);
+  }
   exportOBJ(): string {
     const exporter = new OBJExporter();
     const tmp = new THREE.Group();
+    if (this.archGroup.children.length) tmp.add(this.archGroup.clone(true));
     for (const e of this.built.values()) tmp.add(e.group.clone(true));
     tmp.add(this.ctGroup.clone(true));
     tmp.scale.setScalar(S); tmp.updateMatrixWorld(true);
@@ -912,6 +1040,7 @@ export class SceneController {
     try { cancelAnimationFrame(this.rafId); } catch { /* abaikan */ }
     try { window.removeEventListener('keydown', this.onKey); window.removeEventListener('keyup', this.onKey); } catch { /* abaikan */ }
     try { for (const [id, e] of this.built) this.disposeEntry(id, e); } catch { /* abaikan */ }
+    try { this.builtArch?.dispose(); } catch { /* abaikan */ }
     try { this.renderer.setAnimationLoop(null); } catch { /* abaikan */ }
     try { this.anim.dispose(); } catch { /* abaikan */ }
     try { this.transform.dispose(); } catch { /* abaikan */ }

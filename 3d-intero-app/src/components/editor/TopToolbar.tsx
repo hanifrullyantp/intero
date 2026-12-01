@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Box, Check, ChevronDown, ClipboardPaste, Copy, DoorOpen, Download, Eye, FilePlus2, FolderOpen, Grid3X3, HelpCircle, Image as ImageIcon, Keyboard, Layers, Lightbulb, LightbulbOff, Link2, LogOut, Maximize, Moon, Redo2, Save, Scissors, Search, Settings, Share2, Sparkles, SquareCheckBig, Sun, Sunset, Trash2, Undo2, User, Users, UsersRound, Wand2, BookOpen, Info, Ruler, Smartphone, Glasses, Camera, Factory, Hammer } from 'lucide-react';
+import { Box, Check, ChevronDown, ClipboardPaste, Copy, DoorOpen, Download, Eye, FileCode2, FilePlus2, FolderOpen, Grid3X3, HelpCircle, Image as ImageIcon, Keyboard, Layers, Lightbulb, LightbulbOff, Link2, LogOut, Maximize, Moon, Redo2, Save, Scissors, Search, Settings, Share2, Sparkles, SquareCheckBig, Sun, Sunset, Trash2, Undo2, Upload, User, Users, UsersRound, Wand2, BookOpen, Info, Ruler, Smartphone, Glasses, Camera, Factory, Hammer } from 'lucide-react';
 import { canRedo, canUndo } from '../../projectdoc/session';
 import { useStore, wallHeightOf, backsplashHeightOf } from '../../store';
 import { createProjectShare } from '../../lib/share-link';
@@ -14,6 +14,9 @@ import { TeamCollaborationDialog } from './TeamCollaborationDialog';
 import { useXRCaps } from '../../xr/xr-manager';
 import { launchVR } from '../xr/launch';
 import { isSimpleShellActive } from '../../lib/simple-shell-flag';
+import { downloadFroyek3dFile, triggerFroyekSave } from '../../architecture/bridgeRuntime';
+import { parseHouseSceneV1 } from '../../architecture/contract';
+import { sceneRef } from './Viewport';
 
 function Menu({ label, children }: { label: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -73,6 +76,25 @@ export function TopToolbar({ onBackToLanding, headless }: { onBackToLanding: () 
   const hasSel = s.selectedIds.length > 0;
   const shell = isSimpleShellActive(s.uiMode);
   const caps = useXRCaps();
+  const archFileRef = useRef<HTMLInputElement>(null);
+
+  const onArchFileSelected = async (ev: React.ChangeEvent<HTMLInputElement>) => {
+    const file = ev.target.files?.[0];
+    ev.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseHouseSceneV1(JSON.parse(text));
+      if (!parsed) {
+        toast('File .froyek3d.json tidak valid', 'error');
+        return;
+      }
+      s.loadHouseScene(parsed, { pushHistory: true, resetCamera: true });
+      toast(`Memuat "${parsed.meta.projectName}"`, 'success');
+    } catch {
+      toast('Gagal membaca file .froyek3d', 'error');
+    }
+  };
 
   useEffect(() => {
     const open = () => setTeamOpen(true); const share = () => setShareOpen(true); const projects = () => setProjectsOpen(true);
@@ -90,14 +112,18 @@ export function TopToolbar({ onBackToLanding, headless }: { onBackToLanding: () 
       {!shell && <div className="hidden md:flex items-center">
         <Menu label="File">{(close) => (<>
           <MI icon={<FilePlus2 size={15} />} label="Baru (Magic Generator)" kbd="Ctrl+N" disabled={readOnly} onClick={() => { close(); fileActions.newProject(); }} />
+          <MI icon={<Wand2 size={15} />} label="Wizard Rumah 3D Arsitek…" disabled={readOnly} onClick={() => { close(); s.ui({ showHouseWizard: true }); }} />
           <MI icon={<FolderOpen size={15} />} label="Buka proyek…" kbd="Ctrl+O" disabled={readOnly} onClick={() => { close(); fileActions.browse(); }} />
+          <MI icon={<Upload size={15} />} label="Buka file .froyek3d.json…" disabled={readOnly} onClick={() => { close(); archFileRef.current?.click(); }} />
           <MI icon={<Save size={15} />} label="Simpan ke akun & perangkat" kbd="Ctrl+S" disabled={readOnly} onClick={() => { close(); fileActions.save(); }} />
           <MI icon={<Save size={15} />} label="Simpan sebagai…" kbd="Ctrl+Shift+S" disabled={readOnly} onClick={() => { close(); fileActions.save(true); }} />
           <MI icon={<Download size={15} />} label="Unduh file .intero" onClick={() => { close(); fileActions.download(); }} />
+          {s.houseScene && <MI icon={<FileCode2 size={15} />} label="Unduh file .froyek3d.json" onClick={() => { close(); if (s.houseScene) { downloadFroyek3dFile(s.houseScene); toast('File .froyek3d.json diunduh', 'success'); } }} />}
           <MI icon={<Share2 size={15} />} label="Bagikan tautan" onClick={() => { close(); setShareOpen(true); }} />
           <div className="menu-sep" />
           <MI icon={<ImageIcon size={15} />} label="Export PNG" onClick={() => { close(); fileActions.export('png'); }} />
           <MI icon={<ImageIcon size={15} />} label="Export JPG" onClick={() => { close(); fileActions.export('jpg'); }} />
+          <MI icon={<Box size={15} />} label="Export glTF (.glb)" onClick={() => { close(); sceneRef.current?.exportGLB(); toast('Export .glb dimulai', 'success'); }} />
           <MI icon={<Download size={15} />} label="Export OBJ" onClick={() => { close(); fileActions.export('obj'); }} />
           <MI icon={<Download size={15} />} label="Export ke SketchUp (OBJ)" onClick={() => { close(); fileActions.export('skp'); }} />
         </>)}</Menu>
@@ -151,8 +177,20 @@ export function TopToolbar({ onBackToLanding, headless }: { onBackToLanding: () 
       </div>
       <div className="flex-1" />
       <div className="flex items-center gap-1">
-        <button type="button" className="icon-btn" data-tip="Undo (Ctrl+Z)" onClick={s.undo} disabled={!canUndo(s)}><Undo2 size={17} /></button>
-        <button type="button" className="icon-btn" data-tip="Redo (Ctrl+Y)" onClick={s.redo} disabled={!canRedo(s)}><Redo2 size={17} /></button>
+        <button type="button" className="icon-btn" data-tip="Undo (Ctrl+Z)" onClick={s.undo} disabled={!canUndo(s) && !(s.designDomain === 'architecture' && s.archPast.length > 0)}><Undo2 size={17} /></button>
+        <button type="button" className="icon-btn" data-tip="Redo (Ctrl+Y)" onClick={s.redo} disabled={!canRedo(s) && !(s.designDomain === 'architecture' && s.archFuture.length > 0)}><Redo2 size={17} /></button>
+        {s.froyekSession.connected && s.designDomain === 'architecture' && !s.froyekSession.readOnly && (
+          <button
+            type="button"
+            className="btn btn-sm btn-primary hidden sm:inline-flex"
+            data-tip="Simpan perubahan 3D kembali ke Proyek RAB Froyek"
+            onClick={() => {
+              if (triggerFroyekSave('both')) toast('Perubahan dikirim ke Proyek RAB Froyek', 'success');
+            }}
+          >
+            <Save size={14} /> Simpan ke Froyek
+          </button>
+        )}
         <div className="divider-v" />
         {!shell && <button type="button" className={`btn btn-sm ${s.openIds.length ? 'btn-primary' : 'btn-secondary'} hidden sm:inline-flex`} data-tour="open-btn" onClick={openToggle} data-tip={s.selectedIds.length ? `Buka/tutup ${s.selectedIds.length} kabinet terpilih` : 'Buka/tutup semua pintu, laci & aksesoris'}><DoorOpen size={15} />{s.openIds.length ? 'Tutup' : 'Open'}</button>}
         {!shell && <button type="button" className={`btn btn-sm ${s.lightsOn ? 'btn-primary' : 'btn-secondary'} hidden sm:inline-flex`} onClick={() => s.toggleLights()} data-tip={s.lightsOn ? 'Matikan lampu LED' : 'Nyalakan lampu LED'}>{s.lightsOn ? <Lightbulb size={15} /> : <LightbulbOff size={15} />}{s.lightsOn ? 'Lampu On' : 'Lampu Off'}</button>}
@@ -193,6 +231,13 @@ export function TopToolbar({ onBackToLanding, headless }: { onBackToLanding: () 
       {s.showPrefs && <PrefsModal onClose={() => s.ui({ showPrefs: false })} />}
       {s.showShortcuts && <ShortcutsModal onClose={() => s.ui({ showShortcuts: false })} />}
       {s.showAbout && <AboutModal onClose={() => s.ui({ showAbout: false })} />}
+      <input
+        ref={archFileRef}
+        type="file"
+        accept=".json,.froyek3d.json"
+        className="hidden"
+        onChange={onArchFileSelected}
+      />
     </>
   );
 }

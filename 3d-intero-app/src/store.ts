@@ -14,6 +14,19 @@ import type { HistoryEntry } from './projectdoc/history';
 import { beginDocPreview, endDocPreview } from './projectdoc/preview';
 import type { ProjectDoc } from './projectdoc/schema';
 import { armDocHistory, cancelDocArm, redoDocHistory, undoDocHistory } from './projectdoc/session';
+import type { HouseSceneV1, RabSnapshot } from './architecture/contract';
+import { applyArchCommands, type ArchCommand } from './architecture/commands';
+
+export type DesignDomain = 'interior' | 'architecture';
+export type ArchToolId = 'select' | 'draw_wall' | 'draw_room' | 'place_door' | 'place_window' | 'move' | 'rotate' | 'tape' | 'paint';
+
+export interface FroyekSessionState {
+  connected: boolean;
+  sessionNonce: string | null;
+  readOnly: boolean;
+  rabLoading: boolean;
+  lastSyncedAt: number | null;
+}
 
 export interface Snapshot { items: Item[]; walls: Wall[]; settings: ProjectSettings; dimensions: DimensionLine[]; projectName: string }
 
@@ -63,6 +76,21 @@ interface UIState {
   dialog: null | { kind: 'mirror' | 'array' | 'confirm'; title?: string; message?: string; onConfirm?: () => void };
   mobileSheet: null | 'parts' | 'props' | 'layers' | 'tools' | 'view';
   mobileDrawer: null | 'left' | 'right';
+  designDomain: DesignDomain;
+  houseScene: HouseSceneV1 | null;
+  archPast: HouseSceneV1[];
+  archFuture: HouseSceneV1[];
+  activeLevel: number;
+  roofMode: 'solid' | 'xray' | 'hidden';
+  soloLevel: boolean;
+  sectionCut: { enabled: boolean; axis: 'y' | 'x' | 'z'; offsetM: number };
+  archTool: ArchToolId;
+  selectedArchIds: string[];
+  openArchIds: string[];
+  showBlueprint2D: boolean;
+  showHouseWizard: boolean;
+  embedMode: boolean;
+  froyekSession: FroyekSessionState;
 }
 
 export interface EditorStore extends Snapshot, UIState {
@@ -117,6 +145,14 @@ export interface EditorStore extends Snapshot, UIState {
   arrayItems: (ids: string[], o: ArrayOptions) => void;
   alignItems: (ids: string[], mode: AlignMode) => void;
   addCustomComponent: (c: CustomComponent) => void; removeCustomComponent: (id: string) => void; setCustomComponents: (c: CustomComponent[]) => void;
+
+  setDesignDomain: (domain: DesignDomain) => void;
+  loadHouseScene: (scene: HouseSceneV1, opts?: { pushHistory?: boolean; resetCamera?: boolean }) => void;
+  updateHouseScene: (updater: (prev: HouseSceneV1) => HouseSceneV1, pushHistory?: boolean) => void;
+  applyArchCommandsToStore: (commands: ArchCommand[]) => { lines: string[]; violations: string[] };
+  setArchSelection: (ids: string[]) => void;
+  toggleArchDoor: (id: string) => void;
+  receiveRabSnapshot: (snap: RabSnapshot) => void;
 }
 
 const ID_PREFIX: Record<ItemType, string> = {
@@ -188,6 +224,21 @@ const initialUI: UIState = {
   clipboard: [], dirty: false, lastSavedAt: null,
   focusRequest: 0, resetViewRequest: 0, zoomRequest: { dir: 0, n: 0 },
   mouseWorld: null, fps: 0, snapSize: 10, dialog: null, mobileSheet: null, mobileDrawer: null,
+  designDomain: 'interior',
+  houseScene: null,
+  archPast: [],
+  archFuture: [],
+  activeLevel: 0,
+  roofMode: 'solid',
+  soloLevel: false,
+  sectionCut: { enabled: false, axis: 'y', offsetM: 1.5 },
+  archTool: 'select',
+  selectedArchIds: [],
+  openArchIds: [],
+  showBlueprint2D: false,
+  showHouseWizard: false,
+  embedMode: false,
+  froyekSession: { connected: false, sessionNonce: null, readOnly: false, rabLoading: false, lastSyncedAt: null },
 };
 
 export const useStore = create<EditorStore>()((set, get) => ({
@@ -212,6 +263,19 @@ export const useStore = create<EditorStore>()((set, get) => ({
     set((s) => ({ past: [...s.past.slice(-49), snapshotOf(s)], future: [], dirty: true }));
   },
   undo: () => {
+    const st = get();
+    if (st.designDomain === 'architecture') {
+      const prev = st.archPast[st.archPast.length - 1];
+      if (!prev || !st.houseScene) return;
+      set({
+        houseScene: prev,
+        projectName: prev.meta.projectName,
+        archPast: st.archPast.slice(0, -1),
+        archFuture: [st.houseScene, ...st.archFuture].slice(0, 40),
+        dirty: true,
+      });
+      return;
+    }
     if (isProjectDocV1Enabled()) { undoDocHistory(); return; }
     set((s) => {
       const prev = s.past[s.past.length - 1];
@@ -220,6 +284,19 @@ export const useStore = create<EditorStore>()((set, get) => ({
     });
   },
   redo: () => {
+    const st = get();
+    if (st.designDomain === 'architecture') {
+      const next = st.archFuture[0];
+      if (!next || !st.houseScene) return;
+      set({
+        houseScene: next,
+        projectName: next.meta.projectName,
+        archFuture: st.archFuture.slice(1),
+        archPast: [...st.archPast, st.houseScene].slice(-40),
+        dirty: true,
+      });
+      return;
+    }
     if (isProjectDocV1Enabled()) { redoDocHistory(); return; }
     set((s) => {
       const next = s.future[0];
@@ -691,6 +768,54 @@ export const useStore = create<EditorStore>()((set, get) => ({
   addCustomComponent: (c) => set((s) => ({ customComponents: [...s.customComponents.filter((x) => x.id !== c.id), c] })),
   removeCustomComponent: (id) => set((s) => ({ customComponents: s.customComponents.filter((x) => x.id !== id) })),
   setCustomComponents: (c) => set({ customComponents: c }),
+
+  setDesignDomain: (designDomain) => set({ designDomain }),
+  loadHouseScene: (scene, opts) => set((s) => ({
+    designDomain: 'architecture',
+    houseScene: scene,
+    projectName: scene.meta.projectName,
+    activeLevel: Math.min(s.activeLevel, Math.max(0, scene.levels.length - 1)),
+    archPast: opts?.pushHistory && s.houseScene ? [...s.archPast.slice(-39), s.houseScene] : [],
+    archFuture: opts?.pushHistory ? [] : [],
+    selectedArchIds: [],
+    dirty: Boolean(opts?.pushHistory),
+    ...(opts?.resetCamera !== false ? { resetViewRequest: s.resetViewRequest + 1 } : {}),
+  })),
+  updateHouseScene: (updater, pushHistory = true) => set((s) => {
+    if (!s.houseScene) return {};
+    const next = updater(s.houseScene);
+    if (next === s.houseScene) return {};
+    return {
+      houseScene: next,
+      projectName: next.meta.projectName,
+      activeLevel: Math.min(s.activeLevel, Math.max(0, next.levels.length - 1)),
+      archPast: pushHistory ? [...s.archPast.slice(-39), s.houseScene] : s.archPast,
+      archFuture: pushHistory ? [] : s.archFuture,
+      dirty: true,
+    };
+  }),
+  applyArchCommandsToStore: (commands) => {
+    const s = get();
+    if (!s.houseScene || !commands.length) return { lines: [], violations: [] };
+    const res = applyArchCommands(s.houseScene, commands);
+    set({
+      houseScene: res.scene,
+      projectName: res.scene.meta.projectName,
+      activeLevel: Math.min(s.activeLevel, Math.max(0, res.scene.levels.length - 1)),
+      archPast: [...s.archPast.slice(-39), s.houseScene],
+      archFuture: [],
+      dirty: true,
+    });
+    return { lines: res.lines, violations: res.violations };
+  },
+  setArchSelection: (selectedArchIds) => set({ selectedArchIds }),
+  toggleArchDoor: (id) => set((s) => ({
+    openArchIds: s.openArchIds.includes(id) ? s.openArchIds.filter((x) => x !== id) : [...s.openArchIds, id],
+  })),
+  receiveRabSnapshot: (snap) => set((s) => ({
+    houseScene: s.houseScene ? { ...s.houseScene, rabSnapshot: snap } : null,
+    froyekSession: { ...s.froyekSession, rabLoading: false, lastSyncedAt: Date.now() },
+  })),
 }));
 
 export const selectSelectedItems = (s: EditorStore) => s.items.filter((i) => s.selectedIds.includes(i.id));

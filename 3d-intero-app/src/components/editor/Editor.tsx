@@ -38,8 +38,16 @@ import { teamSession } from '../../lib/team-session';
 import { forgetShareUrl } from '../../lib/share-link';
 import { AiAssistant } from './AiAssistant';
 import { RenderAi } from './RenderAi';
+import { useFroyekBridgeRuntime } from '../../architecture/bridgeRuntime';
+import { ArchStudioBar } from '../architecture/ArchStudioBar';
+import { ArchLeftToolbar } from '../architecture/ArchLeftToolbar';
+import { ArchInspectorPanel } from '../architecture/ArchInspectorPanel';
+import { RabLiveHud } from '../architecture/RabLiveHud';
+import { HouseWizardModal } from '../architecture/HouseWizardModal';
+import { Blueprint2DModal } from '../architecture/Blueprint2DModal';
 
 export function Editor({ onBackToLanding }: { onBackToLanding: () => void }) {
+  useFroyekBridgeRuntime();
   const s = useStore();
   const isMobile = useIsMobile();
   const [draft, setDraft] = useState<{ savedAt: number; name: string; count: number } | null>(null);
@@ -59,7 +67,7 @@ export function Editor({ onBackToLanding }: { onBackToLanding: () => void }) {
     listMyComponents().then((c) => { if (c.length) useStore.getState().setCustomComponents(c); });
     loadPrices().then((p) => { if (p) useStore.getState().ui({ prices: p }); });
     loadCatalog().then((c) => { useStore.getState().ui({ catalog: c }); if (!c.some((x) => x.id === PRESET_CATALOG[0].id)) void saveCatalog(PRESET_CATALOG); });
-    if (useStore.getState().shareMode) return;
+    if (useStore.getState().shareMode || useStore.getState().houseScene || useStore.getState().designDomain === 'architecture') return;
     const offerLegacy = () => loadDraft().then((d) => {
       if (d && d.data.cabinets.length) setDraft({ savedAt: d.savedAt, name: d.data.projectName, count: d.data.cabinets.length });
       else if (!useStore.getState().items.length) setStartChat(true);
@@ -249,26 +257,34 @@ export function Editor({ onBackToLanding }: { onBackToLanding: () => void }) {
       {mobileV2 ? <MobileV2TopBar /> : isMobile && <MobileTopbar />}
       <TopToolbar onBackToLanding={onBackToLanding} headless={isMobile} />
       {s.shareMode && <ShareBanner mode={s.shareMode} />}
-      {!inProd && !mobileV2 && !shell && <ContextBar />}
+      {!inProd && !mobileV2 && !shell && <ArchStudioBar />}
+      {!inProd && !mobileV2 && !shell && s.designDomain === 'interior' && <ContextBar />}
       <div className={`flex-1 flex min-h-0 relative${mobileV2 ? ' mv2-stage' : ''}`}>
         <div className="flex-1 relative min-w-0 min-h-0 h-full">
           <Viewport />
-          {!inProd && !shell && <LeftToolbar />}
-          {s.showLibrary && !isMobile && !inProd && !shell && <div className="float-panel" style={{ left: 68, top: 12, bottom: 12 }}><ComponentLibrary /></div>}
-          {showLayersFloating && !shell && <FloatingLayers />}
+          {!inProd && !shell && (s.designDomain === 'architecture' ? <ArchLeftToolbar /> : <LeftToolbar />)}
+          {s.showLibrary && !isMobile && !inProd && !shell && s.designDomain === 'interior' && <div className="float-panel" style={{ left: 68, top: 12, bottom: 12 }}><ComponentLibrary /></div>}
+          {showLayersFloating && !shell && s.designDomain === 'interior' && <FloatingLayers />}
           {!mobileV2 && <ViewControls />}
           {!shell && <DimensionPanel />}
+          {!inProd && !mobileV2 && <RabLiveHud />}
           {mobileV2 && !inProd && <MobileV2CanvasHud />}
         </div>
         {showSidebar && !shell && (
           <aside className="relative flex flex-col shrink-0 theme-transition" style={{ width: sidebarW, background: 'var(--bg-panel)', borderLeft: '1px solid var(--border)' }}>
             <div className="sidebar-resizer" style={{ touchAction: 'none' }} onPointerDown={onSidebarResize} title="Resize panel" />
-            <div className="seg m-2">
-              <button className={`flex-1 ${sidebarTab === 'props' ? 'active' : ''}`} onClick={() => setSidebarTab('props')}><Settings2 size={13} />Props</button>
-              <button className={`flex-1 ${sidebarTab === 'layers' ? 'active' : ''}`} onClick={() => { setSidebarTab('layers'); s.ui({ layersDocked: true, showLayers: true }); }}><LayersIcon size={13} />Layer</button>
-              <button className={`flex-1 ${sidebarTab === 'material' ? 'active' : ''}`} onClick={() => setSidebarTab('material')}><Palette size={13} />Material</button>
-            </div>
-            <div className="flex-1 min-h-0">{sidebarTab === 'layers' ? <LayersPanel embedded /> : sidebarTab === 'material' ? <MaterialPanel /> : <PropertiesPanel embedded />}</div>
+            {s.designDomain === 'architecture' ? (
+              <div className="flex-1 min-h-0 overflow-y-auto"><ArchInspectorPanel /></div>
+            ) : (
+              <>
+                <div className="seg m-2">
+                  <button className={`flex-1 ${sidebarTab === 'props' ? 'active' : ''}`} onClick={() => setSidebarTab('props')}><Settings2 size={13} />Props</button>
+                  <button className={`flex-1 ${sidebarTab === 'layers' ? 'active' : ''}`} onClick={() => { setSidebarTab('layers'); s.ui({ layersDocked: true, showLayers: true }); }}><LayersIcon size={13} />Layer</button>
+                  <button className={`flex-1 ${sidebarTab === 'material' ? 'active' : ''}`} onClick={() => setSidebarTab('material')}><Palette size={13} />Material</button>
+                </div>
+                <div className="flex-1 min-h-0">{sidebarTab === 'layers' ? <LayersPanel embedded /> : sidebarTab === 'material' ? <MaterialPanel /> : <PropertiesPanel embedded />}</div>
+              </>
+            )}
           </aside>
         )}
         {s.appMode === 'production' && <ProductionMode />}
@@ -279,6 +295,8 @@ export function Editor({ onBackToLanding }: { onBackToLanding: () => void }) {
       {isMobile && !mobileV2 && <MobileChrome />}
       {startChat && <StartChat onClose={() => setStartChat(false)} onWizard={() => { if (isSimpleShellActive(useStore.getState().uiMode)) { toast('Wizard lengkap ada di Mode Advanced.', 'info'); return; } setStartChat(false); s.ui({ showWizard: true }); }} />}
       {s.showWizard && !shell && <Wizard onClose={() => s.ui({ showWizard: false })} />}
+      <HouseWizardModal />
+      <Blueprint2DModal />
       <AiAssistant open={s.showAiChat} onClose={() => s.ui({ showAiChat: false })} />
       <RenderAi open={s.showRenderAi} onClose={() => s.ui({ showRenderAi: false })} />
       <ArDialog /><PinPickBanner /><PhotoOverlay /><PriceListDialog />

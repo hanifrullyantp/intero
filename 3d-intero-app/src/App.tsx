@@ -12,6 +12,8 @@ import { applyEstimatorWizard } from './engine/commit-layout';
 import { extractShareId, fetchProjectShare, forgetShareUrl, projectFromLegacyHash, setOpenShare, wizardFromLegacyHash } from './lib/share-link';
 import { clearActiveProject } from './lib/account';
 import { SuperAdmin } from './components/SuperAdmin';
+import { parseArchFromHash } from './architecture/bridgeRuntime';
+import { froyekBridgeMessageSchema } from './architecture/contract';
 
 // 3D Intero — entry: landing ↔ editor, auth, share link
 export default function App() {
@@ -35,6 +37,21 @@ export default function App() {
       toast(mode === 'view' ? `Membuka "${projectName}" dalam mode lihat saja` : `Membuka "${projectName}". Perubahan tersimpan ke cloud.`, 'success');
     };
     (async () => {
+      const search = new URLSearchParams(window.location.search);
+      if (search.get('embed') === '1') {
+        useStore.getState().ui({ embedMode: true });
+      }
+      if (window.location.hash.startsWith('#arch=')) {
+        const archScene = parseArchFromHash(window.location.hash);
+        if (archScene) {
+          clearActiveProject();
+          setOpenShare(null);
+          useStore.getState().loadHouseScene(archScene, { pushHistory: false, resetCamera: true });
+          setView('editor');
+          toast(`Studio 3D Arsitek: "${archScene.meta.projectName}" dimuat`, 'success');
+          return;
+        }
+      }
       if (window.location.hash === '#viewer') { useStore.getState().ui({ shareMode: 'view' }); setView('viewer'); return; }
       const id = extractShareId(window.location);
       if (id) {
@@ -76,10 +93,40 @@ export default function App() {
     const start = () => setView('editor');
     const openAuth = () => setAuthOpen(true);
     const logout = () => { forgetShareUrl(); useStore.getState().ui({ shareMode: null }); setView('landing'); };
+    const handleArchInit = (raw: unknown) => {
+      const parsed = froyekBridgeMessageSchema.safeParse(raw);
+      if (!parsed.success || parsed.data.type !== 'FROYEK_3D_INIT') return;
+      const st = useStore.getState();
+      st.loadHouseScene(parsed.data.scene, { pushHistory: false, resetCamera: true });
+      st.ui({
+        froyekSession: {
+          connected: true,
+          sessionNonce: parsed.data.sessionNonce,
+          readOnly: parsed.data.readOnly,
+          rabLoading: false,
+          lastSyncedAt: Date.now(),
+        },
+        ...(parsed.data.readOnly ? { shareMode: 'view' } : {}),
+      });
+      setView('editor');
+    };
+    const onWinMsg = (e: MessageEvent) => handleArchInit(e.data);
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      bc = new BroadcastChannel('froyek-3d-sync');
+      bc.onmessage = (e) => handleArchInit(e.data);
+    }
+    window.addEventListener('message', onWinMsg);
     window.addEventListener('intero:logout', logout);
     window.addEventListener('intero:startEditor', start);
     window.addEventListener('intero:openAuth', openAuth);
-    return () => { window.removeEventListener('intero:startEditor', start); window.removeEventListener('intero:openAuth', openAuth); window.removeEventListener('intero:logout', logout); };
+    return () => {
+      window.removeEventListener('message', onWinMsg);
+      bc?.close();
+      window.removeEventListener('intero:startEditor', start);
+      window.removeEventListener('intero:openAuth', openAuth);
+      window.removeEventListener('intero:logout', logout);
+    };
   }, []);
 
   const backToLanding = () => {
